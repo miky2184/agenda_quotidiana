@@ -8,6 +8,7 @@ import { normalizeToken } from '../lib/tags';
 import { printStore } from '../lib/printStore';
 import type { PageQuote, PMNode, Task } from '../lib/types';
 import { DocView } from '../components/DocView';
+import { photoUrl } from '../lib/media';
 import { BlockView } from '../components/BlockView';
 
 interface PrintEvent {
@@ -26,6 +27,7 @@ interface PrintDay {
   notes: PMNode | null;
   tasks: Task[];
   events: PrintEvent[];
+  photos?: Array<{ id: string; caption: string }>;
 }
 
 interface PrintData {
@@ -46,6 +48,17 @@ const long = (iso: string) => fmtLong.format(parseISODate(iso)!);
  * Apre la finestra di stampa una volta sola, quando contenuti e font sono pronti
  * (?auto=1 arriva dal pannello; ricaricando la pagina non riparte).
  */
+/** Attende foto e schizzi (al massimo 15 s): stampare prima lascerebbe riquadri vuoti. */
+function imagesReady(): Promise<void> {
+  const imgs = [...document.querySelectorAll<HTMLImageElement>('.print-root img')].filter((i) => !i.complete);
+  if (!imgs.length) return Promise.resolve();
+  const all = Promise.all(imgs.map((i) => new Promise<void>((r) => {
+    i.addEventListener('load', () => r(), { once: true });
+    i.addEventListener('error', () => r(), { once: true });
+  })));
+  return Promise.race([all.then(() => undefined), new Promise<void>((r) => setTimeout(r, 15_000))]);
+}
+
 function useAutoPrint(ready: boolean) {
   const [params, setParams] = useSearchParams();
   const done = useRef(false);
@@ -62,9 +75,9 @@ function useAutoPrint(ready: boolean) {
     const next = new URLSearchParams(params);
     next.delete('auto');
     setParams(next, { replace: true });
-    void document.fonts.ready.then(() =>
-      requestAnimationFrame(() => requestAnimationFrame(() => mounted.current && window.print())),
-    );
+    void document.fonts.ready
+      .then(imagesReady)
+      .then(() => requestAnimationFrame(() => requestAnimationFrame(() => mounted.current && window.print())));
   }, [ready, params, setParams]);
 }
 
@@ -111,6 +124,7 @@ export function PrintDaysPage() {
   const valid = !!parseISODate(from) && !!parseISODate(to) && from <= to;
   const events = params.get('events') !== '0';
   const tasks = params.get('tasks') !== '0';
+  const photos = params.get('photos') !== '0';
   const skipEmpty = params.get('skipEmpty') !== '0';
   const cover = params.get('cover') === '1' && from !== to;
   const [data, setData] = useState<PrintData | null>(null);
@@ -120,11 +134,11 @@ export function PrintDaysPage() {
     if (!valid) return;
     setData(null);
     setError(null);
-    const q = new URLSearchParams({ from, to, events: events ? '1' : '0', tasks: tasks ? '1' : '0', skipEmpty: skipEmpty ? '1' : '0' });
+    const q = new URLSearchParams({ from, to, events: events ? '1' : '0', tasks: tasks ? '1' : '0', photos: photos ? '1' : '0', skipEmpty: skipEmpty ? '1' : '0' });
     api<PrintData>(`/api/print/days?${q}`)
       .then(setData)
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Serve la connessione al server per preparare la stampa.'));
-  }, [valid, from, to, events, tasks, skipEmpty]);
+  }, [valid, from, to, events, tasks, photos, skipEmpty]);
 
   useTitle(valid ? (from === to ? `Agenda ${from}` : `Agenda ${from} – ${to}`) : 'Stampa');
   useAutoPrint(!!data && data.days.length > 0);
@@ -277,6 +291,19 @@ function DaySheet({ day, showEvents, showTasks }: { day: PrintDay; showEvents: b
                 <div className="pd-section">
                   <h2 className="pd-label">Appunti</h2>
                   <DocView doc={day.notes} className="pd-notes" />
+                </div>
+              )}
+              {!!day.photos?.length && (
+                <div className="pd-section">
+                  <h2 className="pd-label">Foto</h2>
+                  <div className="pd-photos">
+                    {day.photos.map((p) => (
+                      <figure key={p.id} className="pd-polaroid">
+                        <img src={photoUrl(p.id)} alt={p.caption} />
+                        {p.caption && <figcaption>{p.caption}</figcaption>}
+                      </figure>
+                    ))}
+                  </div>
                 </div>
               )}
             </td>

@@ -20,8 +20,13 @@ const textOf = (node: PMNode) => docToText({ type: 'doc', content: [node] });
  *  - voce di elenco/checklist la cui riga contiene il tag → omessa con le sue sotto-voci;
  *  - elenchi e citazioni rimasti vuoti → omessi.
  */
-export function filterDocForPrint(doc: PMNode): PMNode {
+export function filterDocForPrint(doc: PMNode, opts: { sketchVisible?: (id: string) => boolean } = {}): PMNode {
   const walk = (node: PMNode): PMNode | null => {
+    // Schizzi: esclusi se segnati "non stampare" (o se non esistono più).
+    if (node.type === 'sketch') {
+      const id = typeof node.attrs?.sketchId === 'string' ? node.attrs.sketchId : '';
+      return id && (opts.sketchVisible?.(id) ?? true) ? node : null;
+    }
     if (node.type && TEXTBLOCKS.has(node.type)) return isNoPrint(textOf(node)) ? null : node;
     if (node.type && ITEMS.has(node.type)) {
       const own = (node.content ?? []).filter((c) => c.type && TEXTBLOCKS.has(c.type));
@@ -35,5 +40,7 @@ export function filterDocForPrint(doc: PMNode): PMNode {
   return walk(doc) ?? { type: 'doc', content: [] };
 }
 
-/** Documento senza testo stampabile (solo righe vuote o righe private). */
-export const isEmptyDoc = (doc: PMNode): boolean => docToText(doc).trim() === '';
+const hasSketch = (node: PMNode): boolean => node.type === 'sketch' || (node.content ?? []).some(hasSketch);
+
+/** Documento senza nulla da stampare (solo righe vuote o righe private, nessuno schizzo). */
+export const isEmptyDoc = (doc: PMNode): boolean => docToText(doc).trim() === '' && !hasSketch(doc);

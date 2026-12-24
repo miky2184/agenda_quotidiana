@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
-import { Bell, Bold, Clock, Heading2, Italic, List, ListChecks, Redo2, Undo2 } from 'lucide-react';
+import { Bell, Bold, Clock, Heading2, ImagePlus, Italic, List, ListChecks, Mic, PencilLine, Redo2, Undo2 } from 'lucide-react';
 import { openReminderForSelection } from './extensions/ReminderBadge';
 
 interface Props {
@@ -8,7 +8,20 @@ interface Props {
   variant: 'inline' | 'keyboard';
 }
 
-function Btn({ label, active, onPress, children }: { label: string; active?: boolean; onPress: () => void; children: ReactNode }) {
+function Btn({
+  label,
+  active,
+  onPress,
+  onClickOnly,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  onPress: () => void;
+  /** Azione sul click (non sul pointerdown): serve per aprire il selettore file o il microfono su iOS. */
+  onClickOnly?: boolean;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -18,8 +31,9 @@ function Btn({ label, active, onPress, children }: { label: string; active?: boo
       // pointerdown + preventDefault: il focus resta nell'editor (la tastiera iOS non si chiude).
       onPointerDown={(e) => {
         e.preventDefault();
-        onPress();
+        if (!onClickOnly) onPress();
       }}
+      onClick={onClickOnly ? onPress : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -64,6 +78,7 @@ export function EditorToolbar({ editor, variant }: Props) {
       <Btn label="Checkbox" active={s.task} onPress={() => c().toggleTaskList().run()}><ListChecks size={size} /></Btn>
       <Btn label="Orario (/ora)" onPress={() => editor.commands.insertTime()}><Clock size={size} /></Btn>
       <Btn label="Promemoria per questa riga" onPress={() => openReminderForSelection(editor)}><Bell size={size} /></Btn>
+      <MediaButtons editor={editor} size={size} />
       {variant === 'inline' && (
         <>
           <span className="w-px h-5 bg-rule mx-1" aria-hidden />
@@ -72,6 +87,18 @@ export function EditorToolbar({ editor, variant }: Props) {
         </>
       )}
     </div>
+  );
+}
+
+/** Nota vocale, foto e schizzo (gestiti dalla pagina del giorno tramite lo storage dell'editor). */
+export function MediaButtons({ editor, size }: { editor: Editor; size: number }) {
+  const media = editor.storage.agendaMedia;
+  return (
+    <>
+      <Btn label="Nota vocale" onClickOnly onPress={() => media.onVoice?.()}><Mic size={size} /></Btn>
+      <Btn label="Foto" onClickOnly onPress={() => media.onPhoto?.()}><ImagePlus size={size} /></Btn>
+      <Btn label="Schizzo" onClickOnly onPress={() => media.onSketch?.(null)}><PencilLine size={size} /></Btn>
+    </>
   );
 }
 

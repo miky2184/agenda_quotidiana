@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
+import multipart from '@fastify/multipart';
 import { config } from './config.js';
 import { sql } from './db/client.js';
 import { registerAuth } from './auth/plugin.js';
@@ -20,6 +21,9 @@ import { taskRoutes } from './routes/tasks.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { libraryRoutes } from './routes/library.js';
 import { printRoutes } from './routes/print.js';
+import { attachmentRoutes } from './routes/attachments.js';
+import { sketchRoutes } from './routes/sketches.js';
+import { voiceRoutes } from './routes/voice.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -31,6 +35,8 @@ export async function buildApp() {
 
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
+  // Upload (foto, note vocali): un file per richiesta, limiti per rotta.
+  await app.register(multipart, { limits: { files: 1, fields: 5, fileSize: 25 * 1024 * 1024 } });
   registerAuth(app);
 
   app.get('/api/health', async () => {
@@ -51,6 +57,9 @@ export async function buildApp() {
   await app.register(calendarRoutes);
   await app.register(libraryRoutes);
   await app.register(printRoutes);
+  await app.register(attachmentRoutes);
+  await app.register(sketchRoutes);
+  await app.register(voiceRoutes);
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');

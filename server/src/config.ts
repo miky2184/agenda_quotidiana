@@ -44,4 +44,14 @@ export const config = {
     pass: process.env.SMTP_PASS ?? '',
     from: process.env.SMTP_FROM ?? '',
   },
+  /**
+   * Trascrizione delle note vocali: qualunque servizio compatibile con l'API OpenAI
+   * `/audio/transcriptions` (OpenAI Whisper, oppure un server locale come faster-whisper / whisper.cpp).
+   * Senza WHISPER_API_URL il microfono resta disattivato.
+   */
+  whisper: {
+    url: (process.env.WHISPER_API_URL ?? '').replace(/\/+$/, ''),
+    key: process.env.WHISPER_API_KEY ?? '',
+    model: process.env.WHISPER_MODEL ?? 'whisper-1',
+  },
 } as const;

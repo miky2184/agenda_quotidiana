@@ -11,6 +11,7 @@ import { TodoBadge } from './extensions/TodoBadge';
 import { DateLinkSuggestion } from './extensions/DateLinkSuggestion';
 import { ReminderBadge } from './extensions/ReminderBadge';
 import { NoPrintMarker } from './extensions/NoPrintMarker';
+import { AgendaMedia, SketchNode } from './extensions/Sketch';
 
 interface Props {
   content: JSONContent;
@@ -44,6 +45,8 @@ export function AgendaEditor({ content, onChange, onReady, onFocusChange }: Prop
       DateLinkSuggestion,
       ReminderBadge,
       NoPrintMarker,
+      AgendaMedia,
+      SketchNode,
     ],
     content,
     autofocus: false,

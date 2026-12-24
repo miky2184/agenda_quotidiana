@@ -9,6 +9,8 @@ import { buildApp } from './app.js';
 import { syncAllFeeds } from './services/calendar.js';
 import { initPush } from './services/push.js';
 import { processDueReminders } from './services/reminders.js';
+import { kickOcr } from './services/ocr.js';
+import { purgeOrphanSketches } from './routes/sketches.js';
 
 await runMigrations();
 await seedStaticTables();
@@ -27,6 +29,13 @@ setTimeout(() => void syncAllFeeds(app.log), 10_000).unref();
 
 // Promemoria: ogni minuto invia quelli scaduti e pianifica la ricorrenza successiva.
 cron.schedule('* * * * *', () => void processDueReminders(app.log).catch((e) => app.log.error(e)), { noOverlap: true });
+
+// OCR delle foto: riprende quelle rimaste in coda (riavvio) e ricontrolla ogni 10 minuti.
+setTimeout(() => kickOcr(app.log), 5_000).unref();
+cron.schedule('*/10 * * * *', () => kickOcr(app.log), { noOverlap: true });
+
+// Schizzi tolti dagli appunti da più di una settimana: pulizia notturna.
+cron.schedule('30 3 * * *', () => void purgeOrphanSketches().catch((e) => app.log.error(e)), { noOverlap: true });
 
 await app.listen({ port: config.port, host: config.host });
 app.log.info(`Agenda Quotidiana in ascolto su ${config.host}:${config.port} — pubblico: ${config.publicUrl}`);

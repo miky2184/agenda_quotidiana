@@ -44,7 +44,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
     async (req) => {
       const userId = req.user!.id;
       const { text, words, tags, mentions } = parseQuery(req.query.q ?? '');
-      if (!words.length && !tags.length && !mentions.length) return { pages: [], tasks: [] };
+      if (!words.length && !tags.length && !mentions.length) return { pages: [], tasks: [], photos: [] };
 
       const tagArr = sql`${`{${tags.map((t) => `"${t.replace(/["\\]/g, '')}"`).join(',')}}`}::text[]`;
       const menArr = sql`${`{${mentions.map((t) => `"${t.replace(/["\\]/g, '')}"`).join(',')}}`}::text[]`;
@@ -57,7 +57,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
           WHERE user_id = ${userId} AND content_text <> '' AND tags @> ${tagArr} AND mentions @> ${menArr}
           ORDER BY page_date DESC
           LIMIT 40`);
-        return { pages: [...pages], tasks: [] };
+        return { pages: [...pages], tasks: [], photos: [] };
       }
 
       const tsq = words.map((w) => `${w}:*`).join(' & ');
@@ -92,7 +92,21 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
                 ORDER BY word_similarity(${text}, title) DESC, page_date DESC
                 LIMIT 12`);
 
-        return { pages: [...pages], tasks: [...tasks] };
+        // Foto: testo riconosciuto (OCR) e didascalia.
+        const photos =
+          tags.length || mentions.length
+            ? []
+            : await tx.execute<{ id: string; date: string; snippet: string }>(sql`
+                WITH q AS (SELECT to_tsquery('italian', ${tsq}) AS tsq)
+                SELECT a.id, a.page_date::text AS date,
+                       ts_headline('italian', coalesce(a.caption, '') || ' ' || a.ocr_text, q.tsq, ${HEADLINE_OPTS}) AS snippet
+                FROM daily_attachments a, q
+                WHERE a.user_id = ${userId}
+                  AND (a.ocr_vector @@ q.tsq OR a.ocr_text ILIKE ${like} OR a.caption ILIKE ${like})
+                ORDER BY ts_rank(a.ocr_vector, q.tsq) DESC, a.page_date DESC
+                LIMIT 12`);
+
+        return { pages: [...pages], tasks: [...tasks], photos: [...photos] };
       });
     },
   );

@@ -37,11 +37,12 @@ export const usePrintDialog = () => useSyncExternalStore(printStore.subscribe, p
 export interface PrintOptions {
   events: boolean;
   tasks: boolean;
+  photos: boolean;
   cover: boolean;
   skipEmpty: boolean;
 }
 
-export const DEFAULT_OPTIONS: PrintOptions = { events: true, tasks: true, cover: true, skipEmpty: true };
+export const DEFAULT_OPTIONS: PrintOptions = { events: true, tasks: true, photos: true, cover: true, skipEmpty: true };
 const KEY = 'agenda:print-options';
 
 export function loadOptions(): PrintOptions {

@@ -4,6 +4,7 @@ import { CheckSquare, CornerDownLeft, Search, Sparkles, Square, WifiOff, X } fro
 import { api, ApiError } from '../lib/api';
 import { searchStore, useSearchOpen } from '../lib/searchStore';
 import { parseISODate, weekdayName } from '../lib/dates';
+import { photoUrl } from '../lib/media';
 
 interface PageHit {
   date: string;
@@ -17,7 +18,12 @@ interface TaskHit {
   title: string;
   isCompleted: boolean;
 }
-type Hit = { kind: 'page'; hit: PageHit } | { kind: 'task'; hit: TaskHit };
+interface PhotoHit {
+  id: string;
+  date: string;
+  snippet: string;
+}
+type Hit = { kind: 'page'; hit: PageHit } | { kind: 'task'; hit: TaskHit } | { kind: 'photo'; hit: PhotoHit };
 
 const fmtDate = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
 const HL = /\u0001([^\u0002]*)\u0002/g;
@@ -70,7 +76,7 @@ function SearchDialog() {
   const listRef = useRef<HTMLUListElement>(null);
   const [tab, setTab] = useState<'search' | 'ai'>('search');
   const [q, setQ] = useState(() => sessionStorage.getItem('agenda:last-search') ?? '');
-  const [res, setRes] = useState<{ pages: PageHit[]; tasks: TaskHit[] } | null>(null);
+  const [res, setRes] = useState<{ pages: PageHit[]; tasks: TaskHit[]; photos?: PhotoHit[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState(0);
@@ -97,7 +103,7 @@ function SearchDialog() {
     const id = ++seq.current;
     setLoading(true);
     const t = window.setTimeout(() => {
-      api<{ pages: PageHit[]; tasks: TaskHit[] }>(`/api/search?q=${encodeURIComponent(term)}`)
+      api<{ pages: PageHit[]; tasks: TaskHit[]; photos?: PhotoHit[] }>(`/api/search?q=${encodeURIComponent(term)}`)
         .then((r) => {
           if (id !== seq.current) return;
           setRes(r);
@@ -118,7 +124,11 @@ function SearchDialog() {
     [q],
   );
   const hits: Hit[] = useMemo(
-    () => [...(res?.pages ?? []).map((hit) => ({ kind: 'page' as const, hit })), ...(res?.tasks ?? []).map((hit) => ({ kind: 'task' as const, hit }))],
+    () => [
+      ...(res?.pages ?? []).map((hit) => ({ kind: 'page' as const, hit })),
+      ...(res?.tasks ?? []).map((hit) => ({ kind: 'task' as const, hit })),
+      ...(res?.photos ?? []).map((hit) => ({ kind: 'photo' as const, hit })),
+    ],
     [res],
   );
 
@@ -225,7 +235,7 @@ function SearchDialog() {
               {error && error !== 'offline' && <p className="px-5 py-6 text-sm text-danger">{error}</p>}
               {!error && !q.trim() && (
                 <div className="px-5 py-6 text-sm text-ink-soft space-y-1.5">
-                  <p>Cerca in tutti gli anni: appunti e attività.</p>
+                  <p>Cerca in tutti gli anni: appunti, attività e testo delle foto.</p>
                   <p>
                     Filtra scrivendo <span className="tag-chip">#tag</span> o <span className="mention-chip">@persona</span>, anche insieme alle parole.
                   </p>
@@ -270,6 +280,26 @@ function SearchDialog() {
                           <span className="min-w-0">
                             <span className={`search-snippet block text-sm ${t.isCompleted ? 'line-through text-ink-soft' : 'text-ink'}`}>{highlight(t.title, words)}</span>
                             <span className="block text-[11px] text-ink-soft">{fmtDate.format(parseISODate(t.date)!)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {(res!.photos?.length ?? 0) > 0 && <li className="section-label px-5 pt-3 pb-1" role="presentation">Foto</li>}
+                  {res!.photos?.map((ph) => {
+                    idx++;
+                    const i = idx;
+                    return (
+                      <li key={`f${ph.id}`} role="option" aria-selected={sel === i}>
+                        <button
+                          className={`w-full text-left px-5 py-2 flex items-start gap-3 ${sel === i ? 'bg-accent/10' : 'hover:bg-rule/40'}`}
+                          onMouseEnter={() => setSel(i)}
+                          onClick={() => go({ kind: 'photo', hit: ph })}
+                        >
+                          <img src={photoUrl(ph.id)} alt="" className="size-11 rounded object-cover shrink-0 bg-rule/50" loading="lazy" />
+                          <span className="min-w-0">
+                            <span className="block text-sm">{dateLabel(ph.date)}</span>
+                            <span className="search-snippet block mt-0.5 text-sm text-ink-soft line-clamp-2">{highlight(ph.snippet, words)}</span>
                           </span>
                         </button>
                       </li>
