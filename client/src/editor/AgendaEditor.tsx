@@ -9,6 +9,7 @@ import { TagHighlight } from './extensions/TagHighlight';
 import { TagSuggestion } from './extensions/TagSuggestion';
 import { TodoBadge } from './extensions/TodoBadge';
 import { DateLinkSuggestion } from './extensions/DateLinkSuggestion';
+import { ReminderBadge } from './extensions/ReminderBadge';
 
 interface Props {
   content: JSONContent;
@@ -40,6 +41,7 @@ export function AgendaEditor({ content, onChange, onReady, onFocusChange }: Prop
       TagSuggestion,
       TodoBadge,
       DateLinkSuggestion,
+      ReminderBadge,
     ],
     content,
     autofocus: false,

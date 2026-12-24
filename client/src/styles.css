@@ -352,3 +352,13 @@ kbd { font-family: var(--font-ui); font-size: 0.68rem; border: 1px solid var(--r
   padding: 0.55rem 0.6rem 0.55rem 1rem; border-radius: 999px;
   box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
 }
+
+/* Badge promemoria a fine riga */
+.reminder-chip {
+  display: inline-flex; align-items: center;
+  margin-left: 0.4rem; padding: 0 0.45rem;
+  font-family: var(--font-ui); font-size: 0.72rem; line-height: 1.35rem; font-weight: 600;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 999px; vertical-align: 0.08em; cursor: pointer; user-select: none; white-space: nowrap;
+}
+.reminder-chip:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }

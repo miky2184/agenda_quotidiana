@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useCachedApi } from '../lib/cache';
 import { Link } from 'react-router';
-import { ArrowDownToLine, BellRing } from 'lucide-react';
+import { ArrowDownToLine, BellRing, Pause, Pencil, Trash2 } from 'lucide-react';
+import { ReminderPanel } from '../components/ReminderPanel';
+import { reminderLabel, remindersApi, type Reminder } from '../lib/reminders';
 import { PageShell } from '../components/PageShell';
 import { shortDate } from '../components/DayTasks';
 import { api, ApiError } from '../lib/api';
@@ -31,12 +33,7 @@ export function TodosPage() {
           </button>
         ))}
       </div>
-      {tab === 'open' ? <OpenTasks /> : (
-        <div className="sheet p-10 text-center">
-          <BellRing className="mx-auto text-accent" aria-hidden />
-          <p className="mt-3 font-body italic text-ink-soft">I promemoria con notifica push arriveranno nella Fase 6.</p>
-        </div>
-      )}
+      {tab === 'open' ? <OpenTasks /> : <ActiveReminders />}
     </PageShell>
   );
 }
@@ -121,3 +118,81 @@ function OpenTasks() {
 }
 
 const byDate = (a: Task, b: Task) => a.pageDate.localeCompare(b.pageDate) || a.position - b.position;
+
+/** Tab "Promemoria attivi": prossimi invii su tutta la storia. */
+function ActiveReminders() {
+  const { data, setData, error: loadError } = useCachedApi<{ reminders: Reminder[] }>('/api/reminders/active');
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ r: Reminder; rect: DOMRect } | null>(null);
+  const list = data?.reminders ?? null;
+  const drop = (id: string) => setData((d) => ({ reminders: (d?.reminders ?? []).filter((r) => r.id !== id) }));
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Operazione non riuscita');
+    }
+  };
+
+  if (loadError && !list) return <p className="text-danger text-sm">{loadError}</p>;
+  if (!list) return <div className="sheet p-6"><div className="h-4 w-1/2 rounded bg-rule/70 animate-pulse" /></div>;
+  if (!list.length) {
+    return (
+      <div className="sheet p-10 text-center">
+        <BellRing className="mx-auto text-accent" aria-hidden />
+        <p className="mt-3 font-body italic text-ink-soft">Nessun promemoria attivo. Tocca la campanella su una riga o su un’attività per crearne uno.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="sheet px-5 py-3">
+      {error && <p className="text-danger text-sm py-2" role="alert">{error}</p>}
+      <ul className="divide-y divide-rule">
+        {list.map((r) => (
+          <li key={r.id} className="py-3 flex items-start gap-3">
+            <span className="mt-0.5 text-base" aria-hidden>🔔</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-ink break-words">{r.title}</p>
+              <p className="text-xs text-ink-soft">
+                <span className="text-accent font-semibold">{reminderLabel(r)}</span>
+                {r.critical && <span> · importante</span>}
+                {' · '}
+                <Link to={`/day/${r.pageDate}`} className="hover:text-accent underline-offset-2 hover:underline">
+                  dal {shortDate(r.pageDate)}
+                </Link>
+              </p>
+            </div>
+            <button className="btn-ghost !p-1.5" aria-label={`Modifica ${r.title}`} title="Modifica" onClick={(e) => setEditing({ r, rect: e.currentTarget.getBoundingClientRect() })}>
+              <Pencil size={15} />
+            </button>
+            <button className="btn-ghost !p-1.5" aria-label={`Sospendi ${r.title}`} title="Sospendi" onClick={() => act(async () => { await remindersApi.update(r.id, { isActive: false }); drop(r.id); })}>
+              <Pause size={15} />
+            </button>
+            <button className="btn-ghost !p-1.5 text-danger" aria-label={`Elimina ${r.title}`} title="Elimina" onClick={() => act(async () => { await remindersApi.remove(r.id); drop(r.id); })}>
+              <Trash2 size={15} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {editing && (
+        <ReminderPanel
+          target={{ date: editing.r.pageDate, title: editing.r.title }}
+          existing={editing.r}
+          anchor={editing.rect}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            setData((d) => ({ reminders: (d?.reminders ?? []).map((x) => (x.id === saved.id ? saved : x)).sort((a, b) => a.nextTriggerAt.localeCompare(b.nextTriggerAt)) }));
+            setEditing(null);
+          }}
+          onDeleted={(id) => {
+            drop(id);
+            setEditing(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

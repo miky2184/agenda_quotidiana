@@ -3,6 +3,7 @@
   "dialect": "postgresql",
   "entries": [
     { "idx": 0, "version": "7", "when": 1798099200000, "tag": "0000_init", "breakpoints": true },
-    { "idx": 1, "version": "7", "when": 1798156800000, "tag": "0001_search", "breakpoints": true }
+    { "idx": 1, "version": "7", "when": 1798156800000, "tag": "0001_search", "breakpoints": true },
+    { "idx": 2, "version": "7", "when": 1798243200000, "tag": "0002_reminders", "breakpoints": true }
   ]
 }

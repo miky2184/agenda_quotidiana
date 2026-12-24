@@ -65,6 +65,7 @@ export const userSettings = pgTable('user_settings', {
   weatherLon: doublePrecision('weather_lon').default(9.19),
   telegramBotToken: text('telegram_bot_token'),
   telegramChatId: text('telegram_chat_id'),
+  notifyEmail: text('notify_email'),
   updatedAt: updatedAt(),
 });
 
@@ -144,6 +145,9 @@ export const reminders = pgTable('reminders', {
   taskId: uuid('task_id').references(() => dailyTasks.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   nextTriggerAt: timestamp('next_trigger_at', { withTimezone: true }).notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  critical: boolean('critical').notNull().default(false),
+  lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
   recurrenceType: text('recurrence_type', { enum: ['none', 'daily', 'weekly', 'monthly'] })
     .notNull()
     .default('none'),

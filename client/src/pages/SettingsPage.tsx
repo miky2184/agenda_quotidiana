@@ -7,6 +7,7 @@ import { api, type User } from '../lib/api';
 import { todayISO } from '../lib/dates';
 import { WeatherPanel } from '../settings/WeatherPanel';
 import { CalendarPanel } from '../settings/CalendarPanel';
+import { NotificationsPanel } from '../settings/NotificationsPanel';
 
 interface Invite {
   token: string;
@@ -38,6 +39,7 @@ export function SettingsPage() {
         <AppearancePanel />
         <WeatherPanel />
         <CalendarPanel />
+        <NotificationsPanel />
         {user?.role === 'admin' && <InvitePanel />}
       </main>
     </div>

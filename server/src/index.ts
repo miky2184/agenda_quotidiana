@@ -7,12 +7,15 @@ import { purgeExpiredSessions } from './auth/session.js';
 import cron from 'node-cron';
 import { buildApp } from './app.js';
 import { syncAllFeeds } from './services/calendar.js';
+import { initPush } from './services/push.js';
+import { processDueReminders } from './services/reminders.js';
 
 await runMigrations();
 await seedStaticTables();
 await fs.mkdir(config.uploadsDir, { recursive: true });
 
 const app = await buildApp();
+await initPush(app.log);
 
 // Pulizia periodica delle sessioni scadute (ogni 6 ore).
 const purgeTimer = setInterval(() => purgeExpiredSessions().catch((e) => app.log.error(e)), 6 * 3600_000);
@@ -21,6 +24,9 @@ purgeTimer.unref();
 // Calendari .ics: sincronizzazione ogni 15 minuti (+ una subito dopo l'avvio).
 cron.schedule('*/15 * * * *', () => void syncAllFeeds(app.log), { noOverlap: true });
 setTimeout(() => void syncAllFeeds(app.log), 10_000).unref();
+
+// Promemoria: ogni minuto invia quelli scaduti e pianifica la ricorrenza successiva.
+cron.schedule('* * * * *', () => void processDueReminders(app.log).catch((e) => app.log.error(e)), { noOverlap: true });
 
 await app.listen({ port: config.port, host: config.host });
 app.log.info(`Agenda Quotidiana in ascolto su ${config.host}:${config.port} — pubblico: ${config.publicUrl}`);
