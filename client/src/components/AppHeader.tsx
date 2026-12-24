@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { CalendarDays, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, Search, Settings } from 'lucide-react';
 import { useOnline, useSyncState } from '../lib/syncStatus';
 import { searchStore } from '../lib/searchStore';
+import { printStore } from '../lib/printStore';
 import { MonthCalendar } from './MonthCalendar';
 import { Popover } from './Popover';
 
@@ -26,10 +27,9 @@ export function SyncDot() {
 }
 
 interface NavItem {
-  to?: string;
+  to: string;
   label: string;
   icon: ReactNode;
-  phase?: number;
 }
 
 const NAV: NavItem[] = [
@@ -37,9 +37,9 @@ const NAV: NavItem[] = [
   { to: '/todos', label: 'To-Do & Promemoria', icon: <ListTodo size={19} /> },
   { to: '/dossier', label: 'Dossier', icon: <FolderOpen size={19} /> },
 ];
-const LATER: NavItem[] = [{ label: 'Stampa', icon: <Printer size={19} />, phase: 7 }];
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const SEARCH_LABEL = `Ricerca (${isMac ? '⌘' : 'Ctrl+'}K)`;
+const PRINT_LABEL = `Stampa (${isMac ? '⌘' : 'Ctrl+'}P)`;
 
 /**
  * Header compatto. Sinistra: navigazione giorni (passata da DayPage).
@@ -66,17 +66,15 @@ export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
         {/* Desktop / tablet: tutte le icone */}
         <div className="hidden sm:flex items-center gap-0.5">
           {NAV.map((n) => (
-            <Link key={n.to} to={n.to!} className="btn-ghost" title={n.label} aria-label={n.label}>{n.icon}</Link>
+            <Link key={n.to} to={n.to} className="btn-ghost" title={n.label} aria-label={n.label}>{n.icon}</Link>
           ))}
           {calendar}
           <button className="btn-ghost" onClick={() => searchStore.open()} title={SEARCH_LABEL} aria-label={SEARCH_LABEL}>
             <Search size={19} />
           </button>
-          {LATER.map((n) => (
-            <button key={n.label} className="btn-ghost opacity-40 cursor-not-allowed" title={`${n.label} — in arrivo (Fase ${n.phase})`} aria-label={n.label} aria-disabled>
-              {n.icon}
-            </button>
-          ))}
+          <button className="btn-ghost" onClick={() => printStore.open(date ? { date } : {})} title={PRINT_LABEL} aria-label={PRINT_LABEL}>
+            <Printer size={19} />
+          </button>
         </div>
         {/* iPhone: calendario + menu */}
         <div className="flex sm:hidden items-center">
@@ -91,14 +89,17 @@ export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
               <ul className="text-sm">
                 {NAV.map((n) => (
                   <li key={n.to}>
-                    <Link to={n.to!} onClick={close} className="flex items-center gap-3 px-2 py-2 rounded-md hover:bg-ink/5">{n.icon}{n.label}</Link>
+                    <Link to={n.to} onClick={close} className="flex items-center gap-3 px-2 py-2 rounded-md hover:bg-ink/5">{n.icon}{n.label}</Link>
                   </li>
                 ))}
-                {LATER.map((n) => (
-                  <li key={n.label} className="flex items-center gap-3 px-2 py-2 text-ink-soft opacity-60">
-                    {n.icon}{n.label}<span className="ml-auto text-[10px] uppercase">Fase {n.phase}</span>
-                  </li>
-                ))}
+                <li>
+                  <button
+                    onClick={() => { close(); printStore.open(date ? { date } : {}); }}
+                    className="w-full flex items-center gap-3 px-2 py-2 rounded-md hover:bg-ink/5"
+                  >
+                    <Printer size={19} />Stampa
+                  </button>
+                </li>
               </ul>
             )}
           </Popover>

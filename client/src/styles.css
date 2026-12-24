@@ -362,3 +362,147 @@ kbd { font-family: var(--font-ui); font-size: 0.68rem; border: 1px solid var(--r
   border-radius: 999px; vertical-align: 0.08em; cursor: pointer; user-select: none; white-space: nowrap;
 }
 .reminder-chip:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+/* ---------------------------------------------------------------
+   Stampa (Fase 7): A4 verticale, sempre carta bianca, inchiostro
+   #1A1A1A e accento #7A283B, qualunque sia il tema attivo.
+   A schermo la stessa pagina fa da anteprima (fogli A4 su fondo grigio).
+   --------------------------------------------------------------- */
+@page { size: A4 portrait; margin: 12mm; }
+
+/* Righe private (#noprint / #privato): icona stampante barrata a schermo, omesse in stampa */
+.noprint-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.15rem; height: 1.15rem; margin-left: 0.35rem; vertical-align: -0.15em;
+  color: var(--ink-soft); opacity: 0.75; user-select: none; pointer-events: auto;
+}
+.noprint-mark svg { width: 0.85rem; height: 0.85rem; }
+
+.print-root {
+  --p-ink: #1a1a1a; --p-soft: #6b6660; --p-accent: #7a283b; --p-rule: #ddd5c6;
+  min-height: 100dvh; background: #e7e4de; padding-bottom: 2rem;
+  color: var(--p-ink);
+}
+.print-toolbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem max(0.75rem, env(safe-area-inset-left)) 0.5rem 0.5rem;
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--rule);
+  margin-bottom: 1.25rem;
+}
+.print-sheet {
+  box-sizing: border-box; width: 210mm; max-width: calc(100% - 1.5rem); margin: 0 auto 1.25rem;
+  padding: 12mm; background: #fff; color: var(--p-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px -10px rgba(0, 0, 0, 0.25);
+  font-family: "Lora", Georgia, serif; font-size: 11pt; line-height: 1.5;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+@media (max-width: 640px) { .print-sheet { padding: 6mm; } }
+.print-status { min-height: 30vh; }
+.print-muted { color: var(--p-soft); font-style: italic; }
+.pd-display { font-family: "Playfair Display", Georgia, serif; color: var(--p-ink); }
+.pd-link { display: inline-block; margin-top: 1rem; color: var(--p-accent); text-decoration: underline; font-family: var(--font-ui); font-size: 0.85rem; }
+
+.pd-table { width: 100%; border-collapse: collapse; }
+.pd-table > thead > tr > td, .pd-table > tbody > tr > td, .pd-table > tfoot > tr > td { padding: 0; vertical-align: top; }
+.pd-head { display: flex; align-items: flex-end; gap: 0.9rem; }
+.pd-num { font-family: "Playfair Display", Georgia, serif; font-size: 44pt; line-height: 0.85; color: var(--p-accent); }
+.pd-title { display: flex; flex-direction: column; min-width: 0; }
+.pd-weekday { font-family: "Inter Variable", system-ui, sans-serif; font-size: 7.5pt; letter-spacing: 0.22em; text-transform: uppercase; color: var(--p-accent); font-weight: 600; }
+.pd-month { font-family: "Playfair Display", Georgia, serif; font-size: 17pt; line-height: 1.15; text-transform: capitalize; }
+.pd-dossier { font-family: "Playfair Display", Georgia, serif; font-size: 24pt; line-height: 1.1; color: var(--p-accent); word-break: break-word; }
+.pd-meta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-family: "Inter Variable", system-ui, sans-serif; font-size: 7.5pt; color: var(--p-soft); gap: 0.1rem; }
+.pd-saint { font-family: "Lora", Georgia, serif; font-style: italic; font-size: 9pt; color: var(--p-ink); }
+.pd-rule { display: flex; align-items: center; gap: 0.6rem; margin: 3mm 0 5mm; color: var(--p-accent); font-size: 6pt; }
+.pd-rule::before, .pd-rule::after { content: ""; flex: 1; border-top: 0.6pt solid var(--p-accent); opacity: 0.6; }
+.pd-foot { margin-top: 5mm; padding-top: 2.5mm; border-top: 0.5pt solid var(--p-rule); text-align: center; font-size: 8.5pt; color: var(--p-soft); }
+.pd-quote { font-style: italic; color: var(--p-ink); }
+.pd-author { font-family: "Inter Variable", system-ui, sans-serif; font-size: 7.5pt; }
+
+.pd-section + .pd-section { margin-top: 5mm; }
+.pd-label { font-family: "Inter Variable", system-ui, sans-serif; font-size: 7pt; letter-spacing: 0.22em; text-transform: uppercase; color: var(--p-accent); font-weight: 600; margin-bottom: 1.5mm; }
+.pd-events li, .pd-tasks li { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.6mm 0; break-inside: avoid; }
+.pd-dot { width: 2.2mm; height: 2.2mm; border-radius: 999px; flex: none; transform: translateY(-0.2mm); }
+.pd-time { flex: none; min-width: 6.5em; font-family: "Inter Variable", system-ui, sans-serif; font-size: 8.5pt; font-variant-numeric: tabular-nums; color: var(--p-soft); }
+.pd-event { min-width: 0; flex: 1; }
+.pd-cal { flex: none; font-family: "Inter Variable", system-ui, sans-serif; font-size: 7pt; color: var(--p-soft); }
+.pd-task { min-width: 0; flex: 1; }
+.pd-note { flex: none; font-family: "Inter Variable", system-ui, sans-serif; font-size: 7.5pt; color: var(--p-soft); }
+.pd-tasks li.is-done .pd-task { text-decoration: line-through; color: var(--p-soft); }
+.pd-tasks li.is-moved .pd-task { color: var(--p-soft); }
+.doc-box {
+  flex: none; display: inline-grid; place-items: center; width: 3.3mm; height: 3.3mm;
+  border: 0.7pt solid var(--p-ink); border-radius: 0.6mm; font-size: 7pt; line-height: 1;
+  font-family: "Inter Variable", system-ui, sans-serif; color: var(--p-accent); transform: translateY(0.3mm);
+}
+
+/* Appunti su righe sottili: interlinea fissa e una riga sotto ogni paragrafo. Niente sfondi a righe
+   ripetuti: sotto un'intestazione di tabella ripetuta Chrome li sfasa rispetto al testo dopo i salti pagina */
+.pd-notes {
+  --pl: 7mm;
+  line-height: var(--pl);
+  overflow-wrap: anywhere;
+}
+.pd-notes p, .pd-notes h1, .pd-notes h2, .pd-notes h3, .pd-notes pre {
+  border-bottom: 0.3mm solid var(--p-rule);
+  margin-bottom: -0.3mm;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  break-inside: avoid;
+}
+.pd-notes p, .pd-notes h1, .pd-notes h2, .pd-notes h3, .pd-notes ul, .pd-notes ol, .pd-notes li, .pd-notes pre, .pd-notes blockquote { margin: 0; line-height: var(--pl); }
+.pd-notes h1, .pd-notes h2, .pd-notes h3 { font-family: "Playfair Display", Georgia, serif; font-weight: 600; break-after: avoid; }
+.pd-notes h1 { font-size: 15pt; }
+.pd-notes h2 { font-size: 13pt; }
+.pd-notes h3 { font-size: 11.5pt; }
+.pd-notes ul { list-style: disc; padding-left: 1.4em; }
+.pd-notes ol { list-style: decimal; padding-left: 1.6em; }
+.pd-notes ul.doc-tasks { list-style: none; padding-left: 0.1em; }
+.pd-notes ul.doc-tasks > li { display: flex; align-items: baseline; gap: 0.5rem; break-inside: avoid; }
+.pd-notes ul.doc-tasks > li > div { min-width: 0; flex: 1; }
+.pd-notes ul.doc-tasks > li.is-done > div { text-decoration: line-through; color: var(--p-soft); }
+.pd-notes ul.doc-tasks .doc-box { transform: translateY(0.4mm); }
+.pd-notes blockquote { border-left: 0.8pt solid var(--p-accent); padding-left: 0.8em; font-style: italic; }
+.pd-notes pre { font-family: ui-monospace, Menlo, monospace; font-size: 9pt; white-space: pre-wrap; }
+.pd-notes hr { border: 0; height: var(--pl); position: relative; margin: 0; }
+.pd-notes hr::after { content: "◆"; position: absolute; inset: 0; text-align: center; color: var(--p-accent); font-size: 6pt; line-height: var(--pl); }
+.pd-notes code { font-family: ui-monospace, Menlo, monospace; font-size: 0.88em; }
+.print-root a { color: inherit; text-decoration: none; }
+.print-root .tag-chip, .print-root .mention-chip, .print-root .date-link { color: var(--p-accent); background: none; padding: 0; border: 0; font: inherit; text-decoration: none; }
+.print-root .chip-hit { outline: none; }
+
+/* Dossier stampato */
+.pd-year { font-family: "Playfair Display", Georgia, serif; font-size: 16pt; color: var(--p-accent); margin: 4mm 0 2mm; break-after: avoid; }
+.pd-entry { display: grid; grid-template-columns: 22mm 1fr; gap: 4mm; padding: 1.5mm 0; break-inside: avoid; }
+.pd-entry-date { text-align: right; font-family: "Playfair Display", Georgia, serif; font-size: 11pt; line-height: 1.25; display: flex; flex-direction: column; }
+.pd-entry-wd { font-family: "Inter Variable", system-ui, sans-serif; font-size: 7pt; color: var(--p-soft); text-transform: capitalize; }
+.pd-entry-body { border-left: 0.5pt solid var(--p-rule); padding-left: 4mm; display: flex; flex-direction: column; gap: 1mm; }
+.print-root .quoted-block { line-height: 1.5; }
+.print-root .quoted-block svg { width: 3.3mm; height: 3.3mm; color: var(--p-accent); }
+
+/* Copertina */
+.print-cover { display: flex; }
+.pc-frame {
+  flex: 1; min-height: 240mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  border: 0.8pt solid var(--p-accent); outline: 0.4pt solid var(--p-accent); outline-offset: -2.5mm; padding: 20mm 15mm;
+}
+.pc-kicker { font-family: "Inter Variable", system-ui, sans-serif; font-size: 8pt; letter-spacing: 0.35em; text-transform: uppercase; color: var(--p-accent); font-weight: 600; }
+.pc-title { font-family: "Playfair Display", Georgia, serif; font-size: 40pt; line-height: 1.1; margin-top: 6mm; }
+.pc-frame .pd-rule { width: 50%; margin: 8mm 0; }
+.pc-range { font-style: italic; font-size: 12pt; }
+.pc-stats { margin-top: 3mm; font-family: "Inter Variable", system-ui, sans-serif; font-size: 8.5pt; color: var(--p-soft); }
+.pc-owner { margin-top: 18mm; font-family: "Playfair Display", Georgia, serif; font-size: 14pt; }
+@media (max-width: 640px) { .pc-frame { min-height: 60vh; } }
+
+@media print {
+  html, body, #root { background: #fff !important; color: #1a1a1a !important; }
+  .print-hidden { display: none !important; }
+  .noprint-mark { display: none !important; }
+  .print-root { background: none; padding: 0; min-height: 0; }
+  .print-sheet { width: auto; max-width: none; margin: 0; padding: 0; box-shadow: none; }
+  .print-sheet + .print-sheet { break-before: page; }
+  .print-cover { min-height: 0; }
+  .pc-frame { min-height: 268mm; }
+  .print-status { display: none; }
+  .update-toast { display: none !important; }
+}

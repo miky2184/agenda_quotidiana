@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, Bell, CalendarClock, Hash, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import { PrinterOffIcon } from './PrinterOffIcon';
+import { isNoPrint } from '../lib/noprint';
 import { reminderLabel, type Reminder } from '../lib/reminders';
 import { api, ApiError } from '../lib/api';
 import type { Task } from '../lib/types';
@@ -216,6 +218,9 @@ function TaskRow({
             onDoubleClick={() => manual && !moved && setEditing(true)}
           >
             {task.title}
+            {isNoPrint(task.title) && (
+              <PrinterOffIcon className="inline ml-1.5 -mt-0.5 text-ink-soft opacity-75" label="Attività privata: non viene stampata" />
+            )}
           </span>
         )}
         <span className="flex flex-wrap gap-x-2 text-[11px] text-ink-soft">
