@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { api, ApiError } from './api';
 import { localDb } from './local';
 
@@ -11,6 +11,8 @@ export function useCachedApi<T>(url: string | null): {
   setData: Dispatch<SetStateAction<T | null>>;
   error: string | null;
   offline: boolean;
+  /** Riscarica dal server senza svuotare quello che si vede (tasto sync, ritorno sulla scheda). */
+  refresh: () => Promise<void>;
 } {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,5 +51,14 @@ export function useCachedApi<T>(url: string | null): {
     };
   }, [url]);
 
-  return { data, setData, error, offline };
+  const refresh = useCallback(async () => {
+    if (!url) return;
+    const d = await api<T>(url);
+    setData(d);
+    setError(null);
+    setOffline(false);
+    void localDb()?.cache.put({ key: url, data: d, at: Date.now() }).catch(() => {});
+  }, [url]);
+
+  return { data, setData, error, offline, refresh };
 }

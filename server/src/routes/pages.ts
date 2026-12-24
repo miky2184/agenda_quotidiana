@@ -7,13 +7,22 @@ import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
 import { extractFromDoc, extractLinks, normalizeToken, type PMNode } from '../lib/extract.js';
 import { extractTodoBlocks } from '../lib/todo.js';
+import { getUserTags } from '../lib/userTags.js';
 import { syncTodoTasks, tasksForDate } from '../services/tasks.js';
 
 const docSchema = z
   .object({ type: z.literal('doc'), content: z.array(z.unknown()).optional() })
   .passthrough();
 
-const putSchema = z.object({ contentJson: docSchema });
+const putSchema = z.object({
+  contentJson: docSchema,
+  /**
+   * Versione su cui il client ha scritto (updatedAt ricevuto dal server, null = pagina che non esisteva).
+   * Se nel frattempo un altro dispositivo ha salvato, si risponde 409 con la versione attuale e il
+   * client unisce le modifiche riga per riga. Assente = client vecchio: si sovrascrive come prima.
+   */
+  baseUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
+});
 
 const EMPTY_DOC = { type: 'doc', content: [{ type: 'paragraph' }] };
 
@@ -52,7 +61,21 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
       const { text, tags, mentions } = extractFromDoc(doc);
       const userId = req.user!.id;
       const date = req.params.date;
+      const base = parsed.data.baseUpdatedAt;
+      const todoTags = (await getUserTags(userId)).todo;
       const result = await db.transaction(async (tx) => {
+        if (base !== undefined) {
+          // Lock della riga: due salvataggi contemporanei non possono passare entrambi il controllo.
+          const [cur] = await tx.execute<{ content_json: unknown; updated_at: Date; same: boolean }>(sql`
+            SELECT content_json, updated_at,
+                   ${base === null ? sql`false` : sql`date_trunc('milliseconds', updated_at) = ${base}::timestamptz`} AS same
+            FROM daily_pages WHERE user_id = ${userId} AND page_date = ${date}
+            FOR UPDATE`);
+          if (cur && !cur.same) {
+            const content = cur.content_json && Object.keys(cur.content_json as object).length ? cur.content_json : EMPTY_DOC;
+            return { conflict: true as const, contentJson: content, updatedAt: new Date(cur.updated_at) };
+          }
+        }
         const [row] = await tx
           .insert(dailyPages)
           .values({ userId, pageDate: date, contentJson: doc, contentText: text, tags, mentions })
@@ -68,10 +91,13 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
           await tx.insert(pageLinks).values(links.map((targetDate) => ({ userId, sourceDate: date, targetDate })));
         }
         // #todo automatico: ogni blocco con #todo diventa (o aggiorna) un'attività del giorno.
-        await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc));
-        return { updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx) };
+        await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc, todoTags));
+        return { conflict: false as const, updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx) };
       });
-      return { date, tags, mentions, ...result };
+      if (result.conflict) {
+        return reply.code(409).send({ error: 'Pagina modificata da un altro dispositivo', contentJson: result.contentJson, updatedAt: result.updatedAt });
+      }
+      return { date, tags, mentions, updatedAt: result.updatedAt, tasks: result.tasks };
     },
   );
 

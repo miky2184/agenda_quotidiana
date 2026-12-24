@@ -14,6 +14,7 @@ import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
 import { ensurePage } from '../services/pages.js';
 import { kickOcr } from '../services/ocr.js';
+import { markAiDirty } from '../services/aiIndex.js';
 
 export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 const FULL_SIDE = 2048;
@@ -162,6 +163,7 @@ export async function attachmentRoutes(app: FastifyInstance): Promise<void> {
     if (parsed.data.hideInPrint !== undefined) set.hideInPrint = parsed.data.hideInPrint;
     if (!Object.keys(set).length) return reply.code(400).send({ error: 'Niente da modificare' });
     const [updated] = await db.update(dailyAttachments).set(set).where(eq(dailyAttachments.id, row.id)).returning(attachmentColumns);
+    if (set.caption !== undefined && set.caption !== (row.caption ?? '')) await markAiDirty(row.userId, row.pageDate);
     return updated;
   });
 
@@ -182,6 +184,7 @@ export async function attachmentRoutes(app: FastifyInstance): Promise<void> {
     const row = await ownAttachment(req.user!.id, req.params.id);
     if (!row) return reply.code(404).send({ error: 'Foto non trovata' });
     await db.delete(dailyAttachments).where(eq(dailyAttachments.id, row.id));
+    await markAiDirty(row.userId, row.pageDate);
     await Promise.all([fsp.rm(abs(row.filePath), { force: true }), fsp.rm(abs(row.thumbPath), { force: true })]);
     return reply.code(204).send();
   });

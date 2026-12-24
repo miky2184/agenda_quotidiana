@@ -8,6 +8,7 @@ import { api, ApiError } from '../lib/api';
 import type { Task } from '../lib/types';
 import { addDays, parseISODate, toISODate } from '../lib/dates';
 import { Popover } from './Popover';
+import { firstTag, useTagPrefs } from '../lib/tagPrefs';
 
 const fmtShort = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' });
 export const shortDate = (iso: string) => fmtShort.format(parseISODate(iso)!);
@@ -33,6 +34,7 @@ interface Props {
 
 /** "Da fare oggi": attività #todo degli appunti + attività manuali, con rimando rapido. */
 export function DayTasks({ date, isToday, tasks, setTasks, onToggle, onJumpToBlock, reminders, onBell }: Props) {
+  const { todo: todoTags } = useTagPrefs();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [carry, setCarry] = useState<Task[]>([]);
@@ -114,7 +116,7 @@ export function DayTasks({ date, isToday, tasks, setTasks, onToggle, onJumpToBlo
         </div>
       )}
 
-      {tasks.length === 0 && <p className="text-sm italic text-ink-soft mb-2">Nessuna attività. Scrivi <span className="tag-chip">#todo</span> in una frase o aggiungila qui.</p>}
+      {tasks.length === 0 && <p className="text-sm italic text-ink-soft mb-2">Nessuna attività. Scrivi <span className="tag-chip">{firstTag(todoTags, 'todo')}</span> in una frase o aggiungila qui.</p>}
 
       <ul className="space-y-0.5">
         {tasks.map((task) => (

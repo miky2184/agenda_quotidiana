@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api } from '../lib/api';
 import { useAuth } from '../auth/AuthContext';
 import { localDb } from '../lib/local';
+import { tagPrefs } from '../lib/tagPrefs';
 
 export type Theme = 'classic' | 'minimal' | 'dark';
 export type PaperStyle = 'lined' | 'dotted' | 'plain';
@@ -15,6 +16,16 @@ export interface Settings {
   weatherCity: string | null;
   weatherLat: number | null;
   weatherLon: number | null;
+  /** Tag personalizzabili (senza "#"): attività, non stampare, privati. */
+  todoTags?: string[];
+  noprintTags?: string[];
+  privateTags?: string[];
+}
+
+export type TagSettings = Pick<Required<Settings>, 'todoTags' | 'noprintTags' | 'privateTags'>;
+
+function applyTags(s: Settings | null | undefined) {
+  tagPrefs.set(s ? { todo: s.todoTags, noprint: s.noprintTags, private: s.privateTags } : null);
 }
 
 const FRAME_COLORS: Record<Theme, string> = { classic: '#EDE8DF', minimal: '#F4F5F7', dark: '#121214' };
@@ -35,6 +46,8 @@ export function applyAppearance(theme: Theme, paper: PaperStyle): void {
 
 interface SettingsState {
   settings: Settings | null;
+  /** Salva i tag personalizzati; in caso di errore rilancia il messaggio del server. */
+  saveTags: (patch: Partial<TagSettings>) => Promise<void>;
   update: (patch: Partial<Omit<Settings, 'weatherCity' | 'weatherLat' | 'weatherLon'>> & { weatherCity?: string; weatherLat?: number; weatherLon?: number }) => Promise<void>;
 }
 
@@ -52,13 +65,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     api<{ settings: Settings }>('/api/settings')
       .then(({ settings }) => {
         setSettings(settings);
+        applyTags(settings);
         applyAppearance(settings.theme, settings.paperStyle);
         void localDb()?.cache.put({ key: '/api/settings', data: settings, at: Date.now() }).catch(() => {});
       })
       .catch(async () => {
         // Offline: ultime impostazioni note su questo dispositivo.
         const c = await localDb()?.cache.get('/api/settings').catch(() => undefined);
-        if (c) setSettings(c.data as Settings);
+        if (c) {
+          setSettings(c.data as Settings);
+          applyTags(c.data as Settings);
+        }
       });
   }, [user]);
 
@@ -80,7 +97,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  return <Ctx.Provider value={{ settings, update }}>{children}</Ctx.Provider>;
+  const saveTags = useCallback<SettingsState['saveTags']>(async (patch) => {
+    const { settings } = await api<{ settings: Settings }>('/api/settings', { method: 'PATCH', body: patch });
+    setSettings(settings);
+    applyTags(settings);
+    void localDb()?.cache.put({ key: '/api/settings', data: settings, at: Date.now() }).catch(() => {});
+  }, []);
+
+  return <Ctx.Provider value={{ settings, update, saveTags }}>{children}</Ctx.Provider>;
 }
 
 export function useSettings(): SettingsState {

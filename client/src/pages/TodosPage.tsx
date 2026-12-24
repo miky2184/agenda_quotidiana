@@ -9,6 +9,7 @@ import { shortDate } from '../components/DayTasks';
 import { api, ApiError } from '../lib/api';
 import type { Task } from '../lib/types';
 import { parseISODate, todayISO, weekdayName } from '../lib/dates';
+import { firstTag, useTagPrefs } from '../lib/tagPrefs';
 
 type Tab = 'open' | 'reminders';
 
@@ -39,6 +40,7 @@ export function TodosPage() {
 }
 
 function OpenTasks() {
+  const { todo: todoTags } = useTagPrefs();
   const { data, setData, error: loadError } = useCachedApi<{ tasks: Task[] }>('/api/tasks/open');
   const tasks = data?.tasks ?? null;
   const setTasks = (fn: (t: Task[] | null) => Task[]) => setData((d) => ({ tasks: fn(d?.tasks ?? null) }));
@@ -100,7 +102,7 @@ function OpenTasks() {
                   <input type="checkbox" className="task-check mt-[3px]" checked={false} onChange={() => complete(t)} aria-label={`Completa: ${t.title}`} />
                   <span className="flex-1 text-sm text-ink break-words">
                     {t.title}
-                    {t.sourceBlockId && <span className="ml-1.5 tag-chip text-[11px]">#todo</span>}
+                    {t.sourceBlockId && <span className="ml-1.5 tag-chip text-[11px]">{firstTag(todoTags, 'todo')}</span>}
                   </span>
                   {date < today && (
                     <button className="btn-ghost !p-1 text-ink-soft" title="Sposta a oggi" aria-label={`Sposta a oggi: ${t.title}`} onClick={() => bringToToday(t)}>

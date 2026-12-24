@@ -1,12 +1,11 @@
 import type { PMNode } from './types';
+import { hasTag, hiddenTags, tagPrefs } from './tagPrefs';
 
 /**
- * Contenuti privati esclusi dalla stampa: `#noprint` / `#privato`, case-insensitive.
- * Stessa regex in server/src/lib/noprint.ts — tenerle allineate.
+ * Contenuti esclusi dalla stampa: i tag "non stampare" e "privati" scelti nelle Impostazioni
+ * (default `#noprint` / `#privato`), case-insensitive. In stampa li filtra comunque il server.
  */
-export const NOPRINT_RE = /(?:^|\s)#(noprint|privato)\b/i;
-
-export const isNoPrint = (text: string | null | undefined): boolean => !!text && NOPRINT_RE.test(text);
+export const isNoPrint = (text: string | null | undefined): boolean => hasTag(text, hiddenTags(tagPrefs.get()));
 
 /** Testo semplice di un nodo ProseMirror (a capo → spazio). */
 export function nodeText(node: PMNode): string {

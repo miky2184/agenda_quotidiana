@@ -2,9 +2,11 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { NOPRINT_RE } from '../../lib/noprint';
+import { isNoPrint } from '../../lib/noprint';
 
-const key = new PluginKey('noPrintMarker');
+/** Meta con questa chiave = ricalcola (tag "non stampare" cambiati nelle Impostazioni). */
+export const noPrintMarkerKey = new PluginKey('noPrintMarker');
+const key = noPrintMarkerKey;
 
 // Stampante barrata (disegno in stile lucide).
 const ICON =
@@ -16,7 +18,7 @@ function build(doc: PMNode): DecorationSet {
   const decos: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
-    if (NOPRINT_RE.test(node.textContent)) {
+    if (isNoPrint(node.textContent)) {
       decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'print-hidden' }));
       decos.push(
         Decoration.widget(
@@ -41,7 +43,7 @@ function build(doc: PMNode): DecorationSet {
 }
 
 /**
- * Righe con #noprint / #privato (qualsiasi maiuscola): icona stampante barrata a fine riga
+ * Righe con un tag "non stampare" o "privato" (default #noprint / #privato, qualsiasi maiuscola): icona stampante barrata a fine riga
  * e classe .print-hidden. In stampa il server le omette comunque.
  */
 export const NoPrintMarker = Extension.create({
@@ -52,7 +54,7 @@ export const NoPrintMarker = Extension.create({
         key,
         state: {
           init: (_, { doc }) => build(doc),
-          apply: (tr, old) => (tr.docChanged ? build(tr.doc) : old),
+          apply: (tr, old) => (tr.docChanged || tr.getMeta(key) ? build(tr.doc) : old.map(tr.mapping, tr.doc)),
         },
         props: { decorations: (state) => key.getState(state) },
       }),

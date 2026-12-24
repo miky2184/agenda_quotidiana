@@ -15,6 +15,7 @@ import {
   type PrintPreset,
   type PrintScope,
 } from '../lib/printStore';
+import { hiddenTags, useTagPrefs } from '../lib/tagPrefs';
 
 const fmtDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' });
 const fmtDayYear = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -54,6 +55,7 @@ export function PrintDialog() {
 }
 
 function Dialog({ preset }: { preset: PrintPreset }) {
+  const hidden = hiddenTags(useTagPrefs());
   const navigate = useNavigate();
   const location = useLocation();
   const ctx = useMemo(() => ({ ...contextFromPath(location.pathname), ...preset }), [location.pathname, preset]);
@@ -176,14 +178,16 @@ function Dialog({ preset }: { preset: PrintPreset }) {
               <input type="checkbox" checked={opts.skipEmpty} onChange={set('skipEmpty')} className="mt-0.5 accent-[var(--accent)]" />
               <span>
                 Salta giorni vuoti
-                <span className="block text-xs text-ink-soft">Anche quelli con solo righe #noprint o sezioni escluse.</span>
+                <span className="block text-xs text-ink-soft">Anche quelli con solo righe da non stampare o sezioni escluse.</span>
               </span>
             </label>
           </fieldset>
         )}
 
         <p className="mt-4 text-xs text-ink-soft">
-          Le righe con <span className="tag-chip">#noprint</span> o <span className="tag-chip">#privato</span>, e le foto e gli schizzi segnati «non stampare», non vengono mai stampati.
+          Le righe con {hidden.map((t, i) => (
+            <span key={t}>{i > 0 && (i === hidden.length - 1 ? ' o ' : ', ')}<span className="tag-chip">#{t}</span></span>
+          ))}, e le foto e gli schizzi segnati «non stampare», non vengono mai stampati.
         </p>
 
         {invalid && <p className="mt-3 text-xs text-danger" role="alert">Scegli un intervallo valido.</p>}

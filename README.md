@@ -3,7 +3,7 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 8 completata.**
+**Stato: Fase 9 completata — tutte le fasi del PRD.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
 - Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
@@ -12,6 +12,7 @@ Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 - Fase 6: promemoria senza sintassi dalla campanella (toolbar, tastiera iPhone, attività): scorciatoie, data e ora, ripetizione giornaliera/settimanale/mensile con fine *per N volte* o *fino al giorno*; badge cliccabile `🔔 28 dic · 12:00` / `🔔 Ogni giorno 08:00 (2/7)`; scheda *Promemoria attivi* in `/todos`; Web Push VAPID multi-dispositivo con cron ogni minuto; canale di riserva Telegram / email.
 - Fase 7: stampa A4 verticale di un giorno, una settimana, un mese, un intervallo (fino a un anno) o del Dossier; pannello opzioni da `Cmd/Ctrl+P`, header, Libreria e Dossier (calendario, attività, copertina, *salta giorni vuoti*); una pagina per giornata con intestazione e frase del giorno ripetute su ogni foglio; righe e attività con `#noprint` / `#privato` escluse (icona stampante barrata a schermo).
 - Fase 8: foto del giorno (iPhone HEIC/JPEG, trascinamento o fotocamera) ridimensionate da `sharp` senza metadati EXIF/GPS, galleria polaroid con didascalia, lightbox e OCR italiano offline in background (`tesseract.js`) cercabile da `Cmd/Ctrl+K`; nota vocale trascritta in italiano e aggiunta agli appunti come `**HH:MM —** testo`; blocco schizzo per Apple Pencil (pressione, palm rejection, evidenziatore, gomma, annulla/ripeti) salvato come tratti e reso in SVG dal server; flag *non stampare* su foto e schizzi.
+- Fase 9: *Chiedi alla tua Agenda* nella modale `Cmd/Ctrl+K`: domande in linguaggio naturale su tutti gli anni, risposta in streaming basata solo sui propri appunti (e sul testo delle foto) con le date citate cliccabili; ricerca semantica `pgvector` filtrata per `user_id`, indicizzazione incrementale in background; provider configurabile OpenAI / Gemini / Ollama; le righe `#privato` non vengono mai inviate all'AI.
 
 ## Struttura
 
@@ -64,7 +65,7 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET | `/api/daily-context/:date` | santo, frase, meteo ed eventi del giorno |
 | GET | `/api/geocode?q=` | ricerca località (Open-Meteo) |
 | GET/PATCH | `/api/settings` | tema, foglio, santo/frase/meteo, località meteo |
-| GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni` e sincronizza le attività `#todo` e i collegamenti `[[data]]`) |
+| GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni` e sincronizza le attività e i collegamenti `[[data]]`; con `baseUpdatedAt` risponde 409 e la versione attuale se un altro dispositivo ha salvato nel frattempo) |
 | GET | `/api/pages?from=&to=` | giorni con appunti (pallini del calendario) |
 | GET | `/api/tags?kind=tag\|mention&q=` | autocomplete per frequenza |
 | GET/POST | `/api/tasks?date=` · `/api/tasks` | attività del giorno / nuova attività manuale |
@@ -96,6 +97,9 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET/PATCH/DELETE | `/api/sketches/:id` | tratti dello schizzo / modifica / elimina |
 | GET | `/api/sketches/:id/svg` | SVG generato dal server (ETag) |
 | GET | `/api/voice/status` · POST `/api/voice/transcribe` | trascrizione disponibile? / audio → testo |
+| POST | `/api/calendar/sync` | riscarica subito i calendari dell'utente (tasto sync) |
+| GET | `/api/ai/status` | AI attiva? giorni indicizzati e in attesa |
+| POST | `/api/ai/ask` | domanda (`{question, history?}`) → risposta in streaming NDJSON: `sources`, `delta`…, `done` / `error` |
 
 ### Variabili opzionali (Fase 3)
 
@@ -107,10 +111,34 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 
 - **Installazione**: su iPhone/iPad, Safari → *Condividi* → *Aggiungi alla schermata Home*; su desktop, l'icona di installazione nella barra degli indirizzi (Chrome/Edge).
 - **Offline**: l'app si apre anche senza rete. Le pagine già viste (e i giorni attorno a oggi, precaricati) si leggono dal dispositivo. Si può scrivere su qualunque giorno: le modifiche finiscono nella coda locale e partono da sole al ritorno della connessione o del server; finché restano lì il pallino è rosso, e grigio quando il dispositivo è offline senza nulla in sospeso.
-- **Conflitti**: vince l'ultima versione inviata. Se una pagina viene cambiata da un altro dispositivo e qui non si è ancora scritto nulla, all'apertura si mostra subito la versione nuova.
+- **Più dispositivi**: ogni salvataggio dichiara la versione da cui parte. Se nel frattempo un altro dispositivo ha salvato, le due versioni si uniscono riga per riga e non si sovrascrive nulla:
+  - riga cambiata da una sola parte → vince quella modifica;
+  - stessa riga cambiata da entrambi → restano tutte e due, una sotto l'altra;
+  - righe nuove → entrano al loro posto.
+  Quello che stai scrivendo non si perde mai: il cursore resta dov'è e *Annulla* continua a valere per le tue modifiche. Le pagine scritte offline si uniscono allo stesso modo quando partono.
+- **Aggiornamento**: la pagina aperta scarica da sola le modifiche degli altri dispositivi ogni 30 secondi (se è visibile) e quando si torna sulla scheda.
+- **Tasto sync** (in alto a destra, col pallino di stato): invia subito le modifiche in coda e scarica quelle degli altri dispositivi, insieme a calendari, meteo e collegamenti del giorno.
 - **Ricerca, Dossier e attività** richiedono la rete per i dati aggiornati; offline mostrano l'ultima copia salvata, se esiste.
 - **Aggiornamenti**: dopo un nuovo deploy compare *Nuova versione disponibile · Aggiorna*. La pagina non si ricarica mai da sola mentre si scrive.
 - **Logout**: elimina il database locale e ogni contenuto dell'utente dal dispositivo.
+
+## Calendari
+
+- Il server riscarica i calendari `.ics` ogni 15 minuti, più una volta subito dopo l'avvio.
+- La pagina del giorno rilegge eventi e meteo quando torni sulla scheda (al massimo una volta al minuto).
+- Il tasto sync chiede al server di riscaricare subito tutti i tuoi calendari (saltando quelli aggiornati nell'ultimo minuto).
+
+## Tag personalizzabili
+
+In *Impostazioni → Tag* ogni utente sceglie le proprie liste (maiuscole indifferenti, più tag per lista, *Predefiniti* per tornare all'inizio):
+
+| Lista | Predefinito | Effetto |
+|---|---|---|
+| Attività | `#todo` | la riga diventa un'attività di *Da fare* (es. aggiungi `#dafare`) |
+| Non stampare | `#noprint` | la riga resta a schermo ma non si stampa |
+| Privati | `#privato` | la riga non si stampa e non viene mai letta dall'AI |
+
+Cambiando i tag attività si ricalcolano le attività di tutti i giorni (quelle completate restano). Cambiando i tag privati si rifà l'indice AI.
 
 ## Promemoria e notifiche
 
@@ -154,6 +182,46 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 
   Senza `WHISPER_API_URL` il microfono avvisa che la trascrizione non è attiva. Il microfono richiede HTTPS; se Nginx aggiunge un `Permissions-Policy`, deve consentire `microphone=(self)`.
 - **Schizzi**: dalla matita nella toolbar. Tela a tutta pagina con tre penne, evidenziatore, gomma (cancella il tratto intero), annulla/ripeti (`Cmd/Ctrl+Z`) e *Più spazio*. Con l'Apple Pencil il dito e il palmo non disegnano. Si salvano i tratti (non un'immagine) e il server genera l'SVG; uno schizzo tolto dagli appunti viene eliminato dopo 7 giorni.
+
+## Chiedi alla tua Agenda (AI)
+
+- **Come**: `Cmd/Ctrl+K` → *Chiedi all'Agenda*. La risposta usa solo i tuoi appunti e il testo delle tue foto, cita le date (toccale per aprire il giorno) e mostra le giornate consultate. Si possono fare domande di seguito ("e a febbraio?"); *Nuova conversazione* riparte da zero. Date come "ieri", "28 dicembre" o "10/3/2025" nella domanda vengono cercate direttamente.
+- **Privacy**: ogni utente interroga solo la propria agenda (tutte le query filtrano per `user_id`). Le righe e le didascalie con un tag privato (default `#privato`, vedi *Tag personalizzabili*) non vengono indicizzate e non escono mai dal server. Con OpenAI o Gemini il resto degli appunti pertinenti viene inviato al provider per generare la risposta; con Ollama resta tutto in casa.
+- **Indicizzazione**: un lavoro in background (ogni minuto) trasforma le giornate cambiate in vettori. Rifà solo i brani modificati e aspetta 15 secondi dall'ultima modifica. Al primo avvio legge tutto l'archivio, e intanto la tab mostra quanti giorni mancano. Se cambi `AI_EMBED_MODEL`, l'indice si ricostruisce da solo.
+
+### 1. pgvector sull'host (una volta)
+
+```bash
+sudo apt install postgresql-18-pgvector
+sudo -u postgres psql -p 5433 -d agenda -c "CREATE EXTENSION IF NOT EXISTS vector;"
+```
+
+Poi riavvia l'agenda: all'avvio crea la tabella `daily_embeddings` (indice HNSW). Senza pgvector l'app funziona lo stesso, e la tab AI spiega cosa manca.
+
+### 2. Provider (nel `.env`)
+
+| `AI_PROVIDER` | Costo | Cosa serve | Modelli di default |
+|---|---|---|---|
+| `openai` | a consumo (pochi centesimi al mese per una famiglia) | `AI_API_KEY` | chat `gpt-4o-mini`, embedding `text-embedding-3-small` |
+| `gemini` | ha un livello gratuito, con limiti | `AI_API_KEY` da Google AI Studio | chat `gemini-2.5-flash`, embedding `gemini-embedding-001` |
+| `ollama` | gratis, sul NUC | Ollama raggiungibile dal container | chat `gemma3:4b`, embedding `bge-m3` |
+
+Opzionali: `AI_CHAT_MODEL`, `AI_EMBED_MODEL`, `AI_BASE_URL` (qualunque altro servizio compatibile con l'API OpenAI). Dopo una modifica: `docker compose up -d --force-recreate agenda`.
+
+**Ollama**: va raggiunto dal container come Whisper. Il modo più semplice è aggiungerlo al `docker-compose.yml`:
+
+```yaml
+  ollama:
+    image: ollama/ollama
+    container_name: agenda-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+```
+
+Aggiungi anche `ollama-models:` sotto `volumes:`. Nel `.env` metti `AI_PROVIDER=ollama` e `AI_BASE_URL=http://ollama:11434/v1`, poi scarica i modelli: `docker exec agenda-ollama ollama pull bge-m3` e `docker exec agenda-ollama ollama pull gemma3:4b`. Su CPU le risposte arrivano in qualche secondo, a pezzi.
+
+**Diagnosi**: `docker logs agenda-quotidiana | grep AI` mostra il provider attivo (*AI pronta: …*) e gli eventuali problemi (pgvector mancante, chiave non valida, servizio non raggiungibile).
 
 ## Deploy (host Ubuntu)
 

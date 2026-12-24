@@ -6,6 +6,7 @@ import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
 import type { PMNode } from '../lib/extract.js';
 import { filterDocForPrint, isEmptyDoc, isNoPrint } from '../lib/noprint.js';
+import { getUserTags, hiddenTags } from '../lib/userTags.js';
 import { addDaysISO, APP_TZ, zonedToUtc } from '../lib/tz.js';
 import { taskColumns } from '../services/tasks.js';
 
@@ -43,6 +44,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
       const withPhotos = flag(req.query.photos, true);
       const skipEmpty = flag(req.query.skipEmpty, true);
       const userId = req.user!.id;
+      const hidden = hiddenTags(await getUserTags(userId));
 
       const rangeStart = dayStart(from);
       const rangeEnd = dayStart(addDaysISO(to, 1));
@@ -97,7 +99,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
       const pageBy = new Map(pages.map((p) => [p.date, p.contentJson as PMNode]));
       const tasksBy = new Map<string, typeof tasks>();
       for (const t of tasks) {
-        if (isNoPrint(t.title)) continue;
+        if (isNoPrint(t.title, hidden)) continue;
         const list = tasksBy.get(t.pageDate) ?? [];
         list.push(t);
         tasksBy.set(t.pageDate, list);
@@ -105,13 +107,13 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
       const visibleSketches = new Set(sketches.map((s) => s.id));
       const photosBy = new Map<string, Array<{ id: string; caption: string }>>();
       for (const p of photos) {
-        if (isNoPrint(p.caption)) continue;
+        if (isNoPrint(p.caption, hidden)) continue;
         const list = photosBy.get(p.date) ?? [];
         list.push({ id: p.id, caption: p.caption ?? '' });
         photosBy.set(p.date, list);
       }
       const visibleEvents = [...events]
-        .filter((e) => !isNoPrint(e.summary))
+        .filter((e) => !isNoPrint(e.summary, hidden))
         .map((e) => ({
           start: new Date(e.start_at),
           end: new Date(e.end_at),
@@ -135,7 +137,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
           )
           .map((e) => ({ ...e, start: e.start.toISOString(), end: e.end.toISOString() }));
         const raw = pageBy.get(date);
-        const doc = raw && Object.keys(raw).length ? filterDocForPrint(raw, { sketchVisible: (id) => visibleSketches.has(id) }) : null;
+        const doc = raw && Object.keys(raw).length ? filterDocForPrint(raw, { sketchVisible: (id) => visibleSketches.has(id), hidden }) : null;
         const notes = doc && !isEmptyDoc(doc) ? doc : null;
         const dayTasks = tasksBy.get(date) ?? [];
         const dayPhotos = photosBy.get(date) ?? [];
