@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { PMNode } from '../lib/types';
 import { Inline } from './BlockView';
+import { sketchSrc } from '../lib/media';
 
 /** Documento Tiptap completo in sola lettura (anteprima e stampa). */
 export function DocView({ doc, className }: { doc: PMNode; className?: string }) {
@@ -45,6 +46,12 @@ function renderNode(node: PMNode): ReactNode {
       return <blockquote>{renderChildren(node)}</blockquote>;
     case 'codeBlock':
       return <pre>{inlineChildren(node)}</pre>;
+    case 'sketch':
+      return typeof node.attrs?.sketchId === 'string' ? (
+        <div className="doc-sketch">
+          <img src={sketchSrc(node.attrs.sketchId, node.attrs.v)} alt="Schizzo" />
+        </div>
+      ) : null;
     case 'horizontalRule':
       return <hr />;
     case 'hardBreak':

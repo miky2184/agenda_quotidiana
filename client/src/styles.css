@@ -494,6 +494,92 @@ kbd { font-family: var(--font-ui); font-size: 0.68rem; border: 1px solid var(--r
 .pc-owner { margin-top: 18mm; font-family: "Playfair Display", Georgia, serif; font-size: 14pt; }
 @media (max-width: 640px) { .pc-frame { min-height: 60vh; } }
 
+/* ---------------------------------------------------------------
+   Fase 8: foto polaroid, schizzi, note vocali
+   --------------------------------------------------------------- */
+.polaroid {
+  position: relative; display: flex; flex-direction: column; width: 9.5rem;
+  background: #fff; padding: 0.45rem 0.45rem 0; border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 16px -8px rgba(0, 0, 0, 0.35);
+  transform: rotate(-1.4deg); transition: transform 0.15s ease, box-shadow 0.15s ease; cursor: zoom-in;
+}
+li:nth-child(even) > .polaroid { transform: rotate(1.2deg); }
+li:nth-child(3n) > .polaroid { transform: rotate(-0.4deg); }
+.polaroid:hover, .polaroid:focus-visible { transform: rotate(0) translateY(-2px); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12), 0 12px 24px -10px rgba(0, 0, 0, 0.4); }
+.polaroid img, .polaroid-placeholder { width: 100%; aspect-ratio: 1; object-fit: cover; background: #ece8e1; display: grid; place-items: center; }
+.polaroid-caption {
+  display: block; min-height: 2rem; padding: 0.3rem 0.15rem 0.45rem; text-align: center;
+  font-family: var(--font-body); font-style: italic; font-size: 0.78rem; line-height: 1.2; color: #3a3631;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.polaroid-flag, .polaroid-ocr {
+  position: absolute; top: 0.8rem; width: 1.35rem; height: 1.35rem; border-radius: 999px;
+  display: grid; place-items: center; background: rgba(255, 255, 255, 0.9); color: #5b554d;
+}
+.polaroid-flag { right: 0.8rem; }
+.polaroid-ocr { left: 0.8rem; }
+.polaroid.is-uploading { cursor: default; opacity: 0.85; }
+[data-theme="dark"] .polaroid { background: #f3f0ea; }
+
+.lightbox {
+  position: fixed; inset: 0; z-index: 78; display: flex; flex-direction: column;
+  background: rgba(14, 13, 12, 0.94); color: #f4f1ec; font-family: var(--font-ui);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.lightbox-bar { display: flex; align-items: center; padding: 0.5rem 0.75rem; }
+.lightbox-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 3rem; }
+.lightbox-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 2px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.lightbox-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem; border-radius: 0.5rem; color: inherit; }
+.lightbox-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.lightbox-prev, .lightbox-next { position: absolute; top: 50%; transform: translateY(-50%); }
+.lightbox-prev { left: 0.25rem; }
+.lightbox-next { right: 0.25rem; }
+.lightbox-panel { width: 100%; max-width: 40rem; margin: 0 auto; padding: 0.75rem 1rem 1rem; max-height: 40vh; overflow-y: auto; }
+.lightbox-caption {
+  width: 100%; background: transparent; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  color: inherit; font-family: var(--font-body); font-style: italic; font-size: 1.05rem; padding: 0.35rem 0; outline: none;
+}
+.lightbox-caption:focus { border-bottom-color: rgba(255, 255, 255, 0.7); }
+.lightbox-ocr {
+  white-space: pre-wrap; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5;
+  background: rgba(255, 255, 255, 0.06); border-radius: 0.5rem; padding: 0.6rem 2.2rem 0.6rem 0.75rem; max-height: 12rem; overflow-y: auto;
+}
+
+/* Blocco schizzo negli appunti: anteprima su foglio a puntini */
+.agenda-editor .sketch-block, .sketch-block {
+  position: relative; margin: 0.5rem 0; border: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 10px; cursor: pointer; overflow: hidden; user-select: none;
+  background-color: color-mix(in srgb, var(--paper) 85%, #fff);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 18%, transparent) 1px, transparent 1.2px);
+  background-size: 1rem 1rem;
+}
+.sketch-block img { display: block; width: 100%; height: auto; }
+.sketch-block:hover { border-color: var(--accent); }
+.sketch-block.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sketch-fallback { display: none; padding: 1.5rem; text-align: center; font-size: 0.8rem; color: var(--ink-soft); font-family: var(--font-ui); }
+.sketch-block.is-missing img { display: none; }
+.sketch-block.is-missing .sketch-fallback { display: block; }
+[data-theme="dark"] .sketch-block img { filter: invert(0.88) hue-rotate(180deg); }
+
+.sketch-canvas {
+  position: relative; background-color: #fffdf8;
+  background-image: radial-gradient(circle, rgba(60, 50, 40, 0.22) 1.1px, transparent 1.3px);
+  background-size: var(--dot-gap, 24px) var(--dot-gap, 24px);
+}
+.sketch-canvas canvas { display: block; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+@keyframes voice-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); } 50% { box-shadow: 0 0 0 14px transparent; } }
+.voice-pulse { animation: voice-pulse 1.6s ease-in-out infinite; }
+
+/* Stampa: foto e schizzi */
+.pd-photos { display: flex; flex-wrap: wrap; gap: 5mm; padding-top: 1mm; }
+.pd-polaroid { width: 52mm; margin: 0; padding: 2.5mm 2.5mm 0; background: #fff; border: 0.3mm solid #e4ddd0; break-inside: avoid; }
+.pd-polaroid img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #f6f3ee; }
+.pd-polaroid figcaption { padding: 1.5mm 0 2mm; text-align: center; font-style: italic; font-size: 8.5pt; line-height: 1.25; }
+.pd-polaroid:not(:has(figcaption)) { padding-bottom: 4mm; }
+.pd-notes .doc-sketch { margin: 1mm 0; border: 0.3mm dashed #d8d0c2; border-radius: 2mm; break-inside: avoid; line-height: 0; }
+.pd-notes .doc-sketch img { width: 100%; height: auto; }
+
 @media print {
   html, body, #root { background: #fff !important; color: #1a1a1a !important; }
   .print-hidden { display: none !important; }

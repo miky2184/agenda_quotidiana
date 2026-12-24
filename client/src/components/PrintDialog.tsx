@@ -114,6 +114,7 @@ function Dialog({ preset }: { preset: PrintPreset }) {
       to: range![1],
       events: opts.events ? '1' : '0',
       tasks: opts.tasks ? '1' : '0',
+      photos: opts.photos ? '1' : '0',
       cover: opts.cover && count > 1 ? '1' : '0',
       skipEmpty: opts.skipEmpty ? '1' : '0',
       auto: '1',
@@ -166,9 +167,7 @@ function Dialog({ preset }: { preset: PrintPreset }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
               <label className="flex items-center gap-2"><input type="checkbox" checked={opts.events} onChange={set('events')} className="accent-[var(--accent)]" />Calendario</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={opts.tasks} onChange={set('tasks')} className="accent-[var(--accent)]" />Attività</label>
-              <label className="flex items-center gap-2 text-ink-soft" title="Le foto arriveranno con la Fase 8">
-                <input type="checkbox" disabled className="accent-[var(--accent)]" />Foto <span className="text-[10px] uppercase">Fase 8</span>
-              </label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={opts.photos} onChange={set('photos')} className="accent-[var(--accent)]" />Foto</label>
               <label className={`flex items-center gap-2 ${count > 1 ? '' : 'text-ink-soft'}`} title={count > 1 ? undefined : 'Solo per più di un giorno'}>
                 <input type="checkbox" checked={opts.cover && count > 1} disabled={count <= 1} onChange={set('cover')} className="accent-[var(--accent)]" />Copertina
               </label>
@@ -184,7 +183,7 @@ function Dialog({ preset }: { preset: PrintPreset }) {
         )}
 
         <p className="mt-4 text-xs text-ink-soft">
-          Le righe con <span className="tag-chip">#noprint</span> o <span className="tag-chip">#privato</span> non vengono mai stampate.
+          Le righe con <span className="tag-chip">#noprint</span> o <span className="tag-chip">#privato</span>, e le foto e gli schizzi segnati «non stampare», non vengono mai stampati.
         </p>
 
         {invalid && <p className="mt-3 text-xs text-danger" role="alert">Scegli un intervallo valido.</p>}

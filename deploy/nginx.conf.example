@@ -19,7 +19,7 @@ server {
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
     # Upload foto iPhone (HEIC/JPEG) e note vocali
-    client_max_body_size 25M;
+    client_max_body_size 30M;   # 25 MB di file + margine multipart
 
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options "nosniff" always;

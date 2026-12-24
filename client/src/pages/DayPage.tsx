@@ -12,6 +12,10 @@ import { reminderLabel, remindersApi, type Reminder, type ReminderTarget } from 
 import { Backlinks, ChipPill, OnThisDay } from '../components/DayMemory';
 import { AgendaEditor } from '../editor/AgendaEditor';
 import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
+import { PhotoGallery, type GalleryControl } from '../components/PhotoGallery';
+import { VoiceRecorder } from '../components/VoiceRecorder';
+import { SketchEditor, type SketchMeta } from '../sketch/SketchEditor';
+import { ImagePlus, Mic, PencilLine } from 'lucide-react';
 import { usePageDoc } from '../hooks/usePageDoc';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
@@ -117,6 +121,76 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
     void el.offsetWidth;
     el.classList.add('block-flash');
   };
+  // ---- Foto, note vocali e schizzi ----
+  const gallery = useRef<GalleryControl | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [sketch, setSketch] = useState<{ id: string | null } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { data: voice } = useCachedApi<{ available: boolean }>('/api/voice/status');
+  const voiceAvailable = voice?.available ?? false;
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  const openVoice = useCallback(() => {
+    if (!voiceAvailable) {
+      setNotice('Le note vocali non sono attive: sul server manca il servizio di trascrizione (WHISPER_API_URL).');
+      return;
+    }
+    setVoiceOpen(true);
+  }, [voiceAvailable]);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.storage.agendaMedia.onPhoto = () => gallery.current?.pick();
+    editor.storage.agendaMedia.onVoice = openVoice;
+    editor.storage.agendaMedia.onSketch = (id) => setSketch({ id });
+  }, [editor, openVoice]);
+
+  /** Testo della nota vocale in fondo agli appunti: "**HH:MM —** testo". */
+  const appendVoiceNote = (text: string, at: Date) => {
+    setVoiceOpen(false);
+    if (!editor || editor.isDestroyed) return;
+    const time = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' }).format(at);
+    const para = { type: 'paragraph', content: [{ type: 'text', text: `${time} —`, marks: [{ type: 'bold' }] }, { type: 'text', text: ` ${text}` }] };
+    const { doc } = editor.state;
+    const onlyEmpty = doc.childCount === 1 && doc.firstChild!.type.name === 'paragraph' && doc.firstChild!.content.size === 0;
+    if (onlyEmpty) editor.chain().setContent([para]).focus('end').run();
+    else editor.chain().insertContentAt(doc.content.size, para).focus('end').run();
+    // setContent non passa da onUpdate in alcuni casi: forza il salvataggio.
+    onChange(editor.getJSON());
+  };
+
+  const sketchSaved = (meta: SketchMeta, isNew: boolean) => {
+    setSketch(null);
+    if (!editor || editor.isDestroyed) return;
+    const v = new Date(meta.updatedAt).getTime();
+    if (isNew) editor.commands.insertSketch(meta.id, v);
+    else editor.commands.refreshSketch(meta.id, v);
+  };
+
+  const sketchDeleted = (id: string) => {
+    setSketch(null);
+    if (!editor || editor.isDestroyed) return;
+    const { tr, doc } = editor.state;
+    const ranges: Array<[number, number]> = [];
+    doc.descendants((node, pos) => {
+      if (node.type.name === 'sketch' && node.attrs.sketchId === id) ranges.push([pos, pos + node.nodeSize]);
+    });
+    for (const [from, to] of ranges.reverse()) tr.delete(from, to);
+    if (ranges.length) editor.view.dispatch(tr);
+  };
+
+  const mediaBar = (
+    <div className="flex items-center gap-0.5">
+      <button className="btn-ghost" onClick={openVoice} aria-label="Nota vocale" title="Nota vocale"><Mic size={18} /></button>
+      <button className="btn-ghost" onClick={() => gallery.current?.pick()} aria-label="Foto" title="Foto"><ImagePlus size={18} /></button>
+      <button className="btn-ghost" onClick={() => setSketch({ id: null })} aria-label="Schizzo" title="Schizzo"><PencilLine size={18} /></button>
+    </div>
+  );
+
   const [focused, setFocused] = useState(false);
   const coarse = useMedia('(pointer: coarse)');
   const isToday = date === todayISO();
@@ -249,6 +323,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
             <div className="flex items-center justify-between gap-2 pl-6 sm:pl-9 pr-16 sm:pr-20 pt-5 pb-2">
               <h2 className="font-display text-lg text-accent">Appunti</h2>
               {editor && !coarse && <EditorToolbar editor={editor} variant="inline" />}
+              {editor && coarse && !focused && mediaBar}
             </div>
             <div className={`paper flex-1 px-6 sm:px-9 pt-1 ${memory?.backlinks.length ? '' : 'rounded-b-[14px]'}`} onClick={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}>
               {loadError ? (
@@ -262,6 +337,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
                 </div>
               )}
             </div>
+            <PhotoGallery date={date} controlRef={gallery} />
             {memory && <Backlinks items={memory.backlinks} />}
           </section>
 
@@ -271,6 +347,14 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
 
       {editor && focused && coarse && <KeyboardToolbar editor={editor} />}
       <ChipPill editor={editor} />
+      {voiceOpen && <VoiceRecorder onText={appendVoiceNote} onClose={() => setVoiceOpen(false)} />}
+      {sketch && <SketchEditor date={date} sketchId={sketch.id} onClose={() => setSketch(null)} onSaved={sketchSaved} onDeleted={sketchDeleted} />}
+      {notice && (
+        <div className="update-toast" role="status">
+          <span>{notice}</span>
+          <button className="btn-ghost !p-1 !text-inherit" onClick={() => setNotice(null)} aria-label="Chiudi">×</button>
+        </div>
+      )}
       {panel && (
         <ReminderPanel
           key={panel.existing?.id ?? panel.target.blockId ?? panel.target.taskId ?? 'new'}

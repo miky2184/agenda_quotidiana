@@ -3,7 +3,7 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 7 completata.**
+**Stato: Fase 8 completata.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
 - Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
@@ -11,6 +11,7 @@ Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 - Fase 5: PWA installabile (`vite-plugin-pwa`, guscio dell'app in precache, aggiornamento su conferma); offline-first con Dexie (`agenda_db_<user_id>`): pagine, coda di sincronizzazione e ultime letture sul dispositivo, cancellate al logout; ricerca `Cmd/Ctrl+K` su tutti gli anni con FTS italiano + `pg_trgm` (prefissi, refusi, filtri `#tag`/`@persona`) su appunti e attività; route secondarie caricate su richiesta.
 - Fase 6: promemoria senza sintassi dalla campanella (toolbar, tastiera iPhone, attività): scorciatoie, data e ora, ripetizione giornaliera/settimanale/mensile con fine *per N volte* o *fino al giorno*; badge cliccabile `🔔 28 dic · 12:00` / `🔔 Ogni giorno 08:00 (2/7)`; scheda *Promemoria attivi* in `/todos`; Web Push VAPID multi-dispositivo con cron ogni minuto; canale di riserva Telegram / email.
 - Fase 7: stampa A4 verticale di un giorno, una settimana, un mese, un intervallo (fino a un anno) o del Dossier; pannello opzioni da `Cmd/Ctrl+P`, header, Libreria e Dossier (calendario, attività, copertina, *salta giorni vuoti*); una pagina per giornata con intestazione e frase del giorno ripetute su ogni foglio; righe e attività con `#noprint` / `#privato` escluse (icona stampante barrata a schermo).
+- Fase 8: foto del giorno (iPhone HEIC/JPEG, trascinamento o fotocamera) ridimensionate da `sharp` senza metadati EXIF/GPS, galleria polaroid con didascalia, lightbox e OCR italiano offline in background (`tesseract.js`) cercabile da `Cmd/Ctrl+K`; nota vocale trascritta in italiano e aggiunta agli appunti come `**HH:MM —** testo`; blocco schizzo per Apple Pencil (pressione, palm rejection, evidenziatore, gomma, annulla/ripeti) salvato come tratti e reso in SVG dal server; flag *non stampare* su foto e schizzi.
 
 ## Struttura
 
@@ -85,8 +86,16 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | POST | `/api/push/subscribe` · `/api/push/unsubscribe` · `/api/push/test` | abilita / disabilita questo dispositivo, notifica di prova |
 | GET/PATCH | `/api/settings/notifications` | canale di riserva (il token Telegram non torna mai al client) |
 | POST | `/api/settings/notifications/test` | prova Telegram o email |
-| GET | `/api/print/days?from=&to=&events=&tasks=&skipEmpty=` | giorni da stampare (max 366), già senza righe private |
+| GET | `/api/print/days?from=&to=&events=&tasks=&photos=&skipEmpty=` | giorni da stampare (max 366), già senza righe private |
 | GET | `/api/search?q=` | ricerca: parole (prefissi e refusi) + filtri `#tag` / `@persona` nella stessa query |
+| GET/POST | `/api/attachments?date=` | foto del giorno / carica una foto (multipart, max 25 MB) |
+| GET | `/api/attachments/:id/file` · `/api/attachments/:id/thumb` | immagine (2048 px) e miniatura (640 px), solo per il proprietario |
+| PATCH/DELETE | `/api/attachments/:id` | didascalia e *non stampare* / elimina foto e file |
+| POST | `/api/attachments/:id/ocr` | rilancia l'OCR fallito |
+| POST | `/api/sketches` | nuovo schizzo (`{date, data, hideInPrint}`) |
+| GET/PATCH/DELETE | `/api/sketches/:id` | tratti dello schizzo / modifica / elimina |
+| GET | `/api/sketches/:id/svg` | SVG generato dal server (ETag) |
+| GET | `/api/voice/status` · POST `/api/voice/transcribe` | trascrizione disponibile? / audio → testo |
 
 ### Variabili opzionali (Fase 3)
 
@@ -115,8 +124,20 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 - **Come**: `Cmd/Ctrl+P` (o l'icona stampante) apre il pannello; *Anteprima e stampa* mostra i fogli e apre la finestra di stampa del browser, da cui si può anche salvare in PDF. Sulla pagina di anteprima `Cmd/Ctrl+P` è la stampa normale del browser.
 - **Formato**: A4 verticale, carta bianca, inchiostro `#1A1A1A` e accento `#7A283B` con qualunque tema. Ogni giornata è una tabella: data, settimana e santo in testa e la frase del giorno in fondo si ripetono su ogni foglio di una giornata lunga.
 - **Righe private**: paragrafi, voci di elenco (con le sotto-voci), attività ed eventi che contengono `#noprint` o `#privato`, con qualsiasi maiuscola, non vengono stampati. Il filtro è sul server. Un giorno con solo righe private conta come vuoto.
-- **Foto e schizzi**: arriveranno con la Fase 8, con il flag `hide_in_print` già previsto nello schema.
+- **Foto e schizzi**: le foto finiscono in fondo alla giornata come polaroid, gli schizzi al loro posto negli appunti. Si escludono dall'icona stampante nel lightbox o nell'editor dello schizzo, oppure tutte insieme togliendo *Foto* dal pannello. Una didascalia con `#noprint` / `#privato` esclude la foto.
 - **Consiglio**: per stampare un anno intero meglio il computer; da telefono il pannello avvisa sopra i 60 giorni.
+
+## Foto, voce e schizzi
+
+- **Foto**: dal pulsante immagine (toolbar o barra sopra la tastiera) o trascinandole sulla pagina; su iPhone si sceglie tra fotocamera e libreria. Il server ruota secondo l'EXIF, ridimensiona e salva solo JPEG puliti (niente GPS) in `UPLOADS_DIR/photos/<utente>/`; le immagini passano sempre dall'API autenticata. Va incluso nel backup insieme al database.
+- **OCR**: italiano, completamente offline, una foto alla volta in background (all'avvio, dopo ogni caricamento e ogni 10 minuti). Il modello è nel pacchetto `@tesseract.js-data/ita`; la cache sta in `UPLOADS_DIR/.tesseract`. Il testo letto si vede nel lightbox e si trova con `Cmd/Ctrl+K`.
+- **Note vocali**: registrate nel browser (fino a 5 minuti) e mandate a un servizio di trascrizione compatibile con l'API OpenAI `/audio/transcriptions`, in italiano; l'audio non viene salvato. Si configura con:
+  - `WHISPER_API_URL`: base dell'API, es. `https://api.openai.com/v1` o un server locale (`faster-whisper-server`, `whisper.cpp`, LocalAI…);
+  - `WHISPER_API_KEY`: chiave, se richiesta;
+  - `WHISPER_MODEL` (default `whisper-1`).
+  
+  Senza `WHISPER_API_URL` il microfono avvisa che la trascrizione non è attiva. Il microfono richiede HTTPS; se Nginx aggiunge un `Permissions-Policy`, deve consentire `microphone=(self)`.
+- **Schizzi**: dalla matita nella toolbar. Tela a tutta pagina con tre penne, evidenziatore, gomma (cancella il tratto intero), annulla/ripeti (`Cmd/Ctrl+Z`) e *Più spazio*. Con l'Apple Pencil il dito e il palmo non disegnano. Si salvano i tratti (non un'immagine) e il server genera l'SVG; uno schizzo tolto dagli appunti viene eliminato dopo 7 giorni.
 
 ## Deploy (host Ubuntu)
 

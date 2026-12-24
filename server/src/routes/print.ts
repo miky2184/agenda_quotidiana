@@ -1,7 +1,7 @@
 import { and, asc, between, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
-import { dailyPages, dailyTasks, frasiDelGiorno, santiDelGiorno, userSettings } from '../db/schema.js';
+import { dailyAttachments, dailyPages, dailySketches, dailyTasks, frasiDelGiorno, santiDelGiorno, userSettings } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
 import type { PMNode } from '../lib/extract.js';
@@ -30,7 +30,7 @@ function dayStart(iso: string): Date {
  * più santo e frase per intestazione e piè di pagina. Tutte le query filtrano per user_id.
  */
 export async function printRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Querystring: { from?: string; to?: string; events?: string; tasks?: string; skipEmpty?: string } }>(
+  app.get<{ Querystring: { from?: string; to?: string; events?: string; tasks?: string; photos?: string; skipEmpty?: string } }>(
     '/api/print/days',
     { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (req, reply) => {
@@ -40,6 +40,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
       if (total > MAX_PRINT_DAYS) return reply.code(400).send({ error: `Puoi stampare al massimo ${MAX_PRINT_DAYS} giorni alla volta` });
       const withEvents = flag(req.query.events, true);
       const withTasks = flag(req.query.tasks, true);
+      const withPhotos = flag(req.query.photos, true);
       const skipEmpty = flag(req.query.skipEmpty, true);
       const userId = req.user!.id;
 
@@ -47,7 +48,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
       const rangeEnd = dayStart(addDaysISO(to, 1));
 
       const [settings] = await db.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1);
-      const [pages, tasks, events, saints, quotes] = await Promise.all([
+      const [pages, tasks, events, saints, quotes, photos, sketches] = await Promise.all([
         db
           .select({ date: dailyPages.pageDate, contentJson: dailyPages.contentJson })
           .from(dailyPages)
@@ -77,6 +78,17 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
           : [],
         (settings?.showSaint ?? true) ? db.select().from(santiDelGiorno) : [],
         (settings?.showQuote ?? true) ? db.select().from(frasiDelGiorno) : [],
+        withPhotos
+          ? db
+              .select({ id: dailyAttachments.id, date: dailyAttachments.pageDate, caption: dailyAttachments.caption })
+              .from(dailyAttachments)
+              .where(and(eq(dailyAttachments.userId, userId), between(dailyAttachments.pageDate, from, to), eq(dailyAttachments.hideInPrint, false)))
+              .orderBy(asc(dailyAttachments.pageDate), asc(dailyAttachments.createdAt))
+          : [],
+        db
+          .select({ id: dailySketches.id })
+          .from(dailySketches)
+          .where(and(eq(dailySketches.userId, userId), between(dailySketches.pageDate, from, to), eq(dailySketches.hideInPrint, false))),
       ]);
 
       const key = (m: number, d: number) => `${m}-${d}`;
@@ -89,6 +101,14 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
         const list = tasksBy.get(t.pageDate) ?? [];
         list.push(t);
         tasksBy.set(t.pageDate, list);
+      }
+      const visibleSketches = new Set(sketches.map((s) => s.id));
+      const photosBy = new Map<string, Array<{ id: string; caption: string }>>();
+      for (const p of photos) {
+        if (isNoPrint(p.caption)) continue;
+        const list = photosBy.get(p.date) ?? [];
+        list.push({ id: p.id, caption: p.caption ?? '' });
+        photosBy.set(p.date, list);
       }
       const visibleEvents = [...events]
         .filter((e) => !isNoPrint(e.summary))
@@ -115,11 +135,12 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
           )
           .map((e) => ({ ...e, start: e.start.toISOString(), end: e.end.toISOString() }));
         const raw = pageBy.get(date);
-        const doc = raw && Object.keys(raw).length ? filterDocForPrint(raw) : null;
+        const doc = raw && Object.keys(raw).length ? filterDocForPrint(raw, { sketchVisible: (id) => visibleSketches.has(id) }) : null;
         const notes = doc && !isEmptyDoc(doc) ? doc : null;
         const dayTasks = tasksBy.get(date) ?? [];
+        const dayPhotos = photosBy.get(date) ?? [];
         start = end;
-        if (skipEmpty && !notes && !dayTasks.length && !dayEvents.length) continue;
+        if (skipEmpty && !notes && !dayTasks.length && !dayEvents.length && !dayPhotos.length) continue;
         days.push({
           date,
           saint: saintBy.get(key(m, d)) ?? null,
@@ -127,6 +148,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
           notes,
           tasks: dayTasks,
           events: dayEvents,
+          photos: dayPhotos,
         });
       }
       return { from, to, totalDays: total, skipped: total - days.length, days };
