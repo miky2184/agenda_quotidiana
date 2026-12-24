@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import type { Editor } from '@tiptap/react';
 import { AppHeader } from '../components/AppHeader';
+import { MonthCalendar } from '../components/MonthCalendar';
+import { AgendaEditor } from '../editor/AgendaEditor';
+import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
+import { usePageDoc } from '../hooks/usePageDoc';
+import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 import { addDays, dayOfYear, isoWeek, monthName, parseISODate, todayISO, weekdayName } from '../lib/dates';
 
@@ -10,81 +16,181 @@ interface DailyContext {
   quote: { text: string; author: string } | null;
 }
 
-/**
- * Pagina del giorno — versione Fase 1: intestazione editoriale con santo e frase del giorno
- * (dati dal seed). Editor, attività, calendario e meteo arrivano dalla Fase 2 in poi.
- */
+function useMedia(query: string): boolean {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
+
 export function DayPage() {
   const { date = '' } = useParams();
-  const navigate = useNavigate();
   const parsed = parseISODate(date);
+  if (!parsed) return <Navigate to={`/day/${todayISO()}`} replace />;
+  return <DayView key={date} date={date} parsed={parsed} />;
+}
+
+function DayView({ date, parsed }: { date: string; parsed: Date }) {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { initial, loadError, onChange } = usePageDoc(user!.id, date);
   const [ctx, setCtx] = useState<DailyContext | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [focused, setFocused] = useState(false);
+  const coarse = useMedia('(pointer: coarse)');
+  const isToday = date === todayISO();
+  const go = (iso: string) => navigate(`/day/${iso}`);
 
   useEffect(() => {
-    if (!parsed) return;
     let alive = true;
-    setCtx(null);
-    api<DailyContext>(`/api/daily-context/${date}`).then((c) => alive && setCtx(c)).catch(console.error);
+    api<DailyContext>(`/api/daily-context/${date}`).then((c) => alive && setCtx(c)).catch(() => {});
     return () => {
       alive = false;
     };
-  }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [date]);
 
-  if (!parsed) return <Navigate to={`/day/${todayISO()}`} replace />;
-  const isToday = date === todayISO();
+  // Swipe orizzontale per sfogliare i giorni (disattivo mentre si scrive o si seleziona testo).
+  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.touches[0]!;
+    touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || focused) return;
+    const t = e.changedTouches[0]!;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    const sel = window.getSelection();
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && Date.now() - start.t < 600 && (!sel || sel.isCollapsed)) {
+      go(addDays(date, dx < 0 ? 1 : -1));
+    }
+  };
+
   const year = parsed.getFullYear();
   const isLeap = new Date(year, 1, 29).getDate() === 29;
   const remaining = (isLeap ? 366 : 365) - dayOfYear(parsed);
 
+  const quote = ctx?.quote && (
+    <figure className="text-center">
+      <blockquote className="font-body italic text-ink leading-relaxed">“{ctx.quote.text}”</blockquote>
+      <figcaption className="mt-1.5 text-[11px] tracking-[0.18em] uppercase text-ink-soft">{ctx.quote.author}</figcaption>
+    </figure>
+  );
+
   return (
     <div className="min-h-dvh flex flex-col">
       <AppHeader
+        date={date}
         left={
           <>
-            <button className="btn-ghost" aria-label="Giorno precedente" onClick={() => navigate(`/day/${addDays(date, -1)}`)}>
+            <button className="btn-ghost" aria-label="Giorno precedente" title="Giorno precedente" onClick={() => go(addDays(date, -1))}>
               <ChevronLeft size={20} />
             </button>
-            <button className="btn-ghost" aria-label="Giorno successivo" onClick={() => navigate(`/day/${addDays(date, 1)}`)}>
+            <button className="btn-ghost" aria-label="Giorno successivo" title="Giorno successivo" onClick={() => go(addDays(date, 1))}>
               <ChevronRight size={20} />
             </button>
             {!isToday && (
-              <Link to={`/day/${todayISO()}`} className="btn-ghost text-sm font-medium text-accent">Oggi</Link>
+              <Link to={`/day/${todayISO()}`} className="btn-ghost text-sm font-semibold text-accent">Oggi</Link>
             )}
           </>
         }
       />
 
-      <main className="flex-1 flex justify-center px-3 sm:px-6 pb-6">
-        <article className="sheet w-full max-w-xl px-7 sm:px-10 pt-10 pb-8 flex flex-col">
-          <div className="ribbon" aria-hidden />
-          <div className="flex items-end gap-5">
-            <span className="font-display text-7xl sm:text-8xl leading-none text-accent">{parsed.getDate()}</span>
-            <div className="pb-1.5">
-              <p className="font-display text-2xl capitalize text-ink">{weekdayName(parsed)}</p>
-              <p className="font-body text-ink-soft capitalize">{monthName(parsed)} {year}</p>
+      <main className="flex-1 flex justify-center px-2 sm:px-6 pb-6" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div className="page-in w-full max-w-2xl spread:max-w-6xl flex flex-col spread:flex-row gap-3 spread:gap-0 spread:items-stretch">
+          {/* ---------- Pagina sinistra: la giornata ---------- */}
+          <section className="sheet spine-left spread:w-[40%] spread:rounded-r-none px-6 sm:px-9 py-6 spread:py-10 flex flex-col">
+            <Collapsible
+              storageKey="day-header"
+              summary={
+                <span className="font-display text-ink">
+                  <span className="text-accent">{parsed.getDate()}</span>{' '}
+                  <span className="capitalize">{weekdayName(parsed)}</span>{' '}
+                  <span className="text-ink-soft capitalize">· {monthName(parsed)} {year}</span>
+                </span>
+              }
+            >
+              <div className="flex items-end gap-5">
+                <span className="font-display text-7xl spread:text-8xl leading-none text-accent">{parsed.getDate()}</span>
+                <div className="pb-1.5">
+                  <p className="font-display text-2xl capitalize text-ink">{weekdayName(parsed)}</p>
+                  <p className="font-body text-ink-soft capitalize">{monthName(parsed)} {year}</p>
+                </div>
+              </div>
+              <p className="mt-3 text-[11px] tracking-wider uppercase text-ink-soft">
+                Settimana {isoWeek(parsed)} · giorno {dayOfYear(parsed)} ·{' '}
+                {remaining === 0 ? "ultimo giorno dell'anno" : `ne mancano ${remaining}`}
+              </p>
+              {ctx?.saint && <p className="mt-2 font-body italic text-ink">{ctx.saint}</p>}
+            </Collapsible>
+
+            <div className="hidden spread:block">
+              <div className="editorial-rule my-7"><span className="text-[8px]">◆</span></div>
+              <MonthCalendar selected={date} onSelect={go} />
             </div>
-          </div>
-          <p className="mt-3 text-xs tracking-wide uppercase text-ink-soft">
-            Settimana {isoWeek(parsed)} · giorno {dayOfYear(parsed)} · {remaining === 0 ? 'ultimo giorno dell\'anno' : `ne mancano ${remaining}`}
-          </p>
-          {ctx?.saint && <p className="mt-2 font-body italic text-ink">{ctx.saint}</p>}
 
-          <div className="editorial-rule my-6"><span className="text-[8px]">◆</span></div>
+            {quote && <footer className="hidden spread:block mt-auto pt-8 border-t border-rule">{quote}</footer>}
+          </section>
 
-          <div className="flex-1 min-h-48 grid place-items-center text-center text-ink-soft">
-            <p className="font-body italic text-sm max-w-xs">
-              Qui arriveranno gli appunti, le attività e il calendario della giornata (Fase 2).
-            </p>
-          </div>
+          {/* ---------- Pagina destra: Appunti ---------- */}
+          <section className="sheet spine-right spread:flex-1 spread:rounded-l-none flex flex-col min-h-[60dvh] spread:min-h-[calc(100dvh-5rem)]">
+            <div className="ribbon" aria-hidden />
+            <div className="flex items-center justify-between gap-2 pl-6 sm:pl-9 pr-16 sm:pr-20 pt-5 pb-2">
+              <h2 className="font-display text-lg text-accent">Appunti</h2>
+              {editor && !coarse && <EditorToolbar editor={editor} variant="inline" />}
+            </div>
+            <div className="paper flex-1 px-6 sm:px-9 pt-1 rounded-b-[14px]" onClick={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}>
+              {loadError ? (
+                <p className="text-danger text-sm py-8">Impossibile caricare la pagina: {loadError}</p>
+              ) : initial ? (
+                <AgendaEditor content={initial} onChange={onChange} onReady={setEditor} onFocusChange={setFocused} />
+              ) : (
+                <div className="space-y-3 py-2" aria-label="Caricamento">
+                  <div className="h-4 w-2/3 rounded bg-rule/70 animate-pulse" />
+                  <div className="h-4 w-1/2 rounded bg-rule/70 animate-pulse" />
+                </div>
+              )}
+            </div>
+          </section>
 
-          {ctx?.quote && (
-            <footer className="mt-8 pt-5 border-t border-rule text-center">
-              <blockquote className="font-body italic text-ink">“{ctx.quote.text}”</blockquote>
-              <p className="mt-1 text-xs tracking-wider uppercase text-ink-soft">{ctx.quote.author}</p>
-            </footer>
-          )}
-        </article>
+          {quote && <footer className="spread:hidden sheet px-6 py-5">{quote}</footer>}
+        </div>
       </main>
+
+      {editor && focused && coarse && <KeyboardToolbar editor={editor} />}
+    </div>
+  );
+}
+
+/** Sezione collassabile solo in colonna singola; in doppia pagina è sempre aperta. */
+function Collapsible({ storageKey, summary, children }: { storageKey: string; summary: ReactNode; children: ReactNode }) {
+  const key = `agenda:collapse:${storageKey}`;
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(key) === '1');
+  const toggle = () => {
+    setCollapsed((c) => {
+      localStorage.setItem(key, c ? '0' : '1');
+      return !c;
+    });
+  };
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={!collapsed}
+        className="spread:hidden float-right -mr-2 -mt-1 btn-ghost"
+        aria-label={collapsed ? 'Espandi intestazione' : 'Comprimi intestazione'}
+      >
+        <ChevronDown size={18} className={`transition-transform ${collapsed ? '' : 'rotate-180'}`} />
+      </button>
+      {collapsed && <div className="spread:hidden py-0.5">{summary}</div>}
+      <div className={collapsed ? 'hidden spread:block' : ''}>{children}</div>
     </div>
   );
 }

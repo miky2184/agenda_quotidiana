@@ -10,6 +10,8 @@ import { registerAuth } from './auth/plugin.js';
 import { authRoutes } from './routes/auth.js';
 import { inviteRoutes } from './routes/invites.js';
 import { dailyContextRoutes } from './routes/daily-context.js';
+import { settingsRoutes } from './routes/settings.js';
+import { pageRoutes } from './routes/pages.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -31,6 +33,8 @@ export async function buildApp() {
   await app.register(authRoutes);
   await app.register(inviteRoutes);
   await app.register(dailyContextRoutes);
+  await app.register(settingsRoutes);
+  await app.register(pageRoutes);
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');

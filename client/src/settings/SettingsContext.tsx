@@ -1,0 +1,81 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { api } from '../lib/api';
+import { useAuth } from '../auth/AuthContext';
+
+export type Theme = 'classic' | 'minimal' | 'dark';
+export type PaperStyle = 'lined' | 'dotted' | 'plain';
+
+export interface Settings {
+  theme: Theme;
+  paperStyle: PaperStyle;
+  showSaint: boolean;
+  showQuote: boolean;
+  showWeather: boolean;
+  weatherCity: string | null;
+}
+
+const FRAME_COLORS: Record<Theme, string> = { classic: '#EDE8DF', minimal: '#F4F5F7', dark: '#121214' };
+const APPEARANCE_KEY = 'agenda:appearance';
+
+/** Applica tema e foglio al documento + aggiorna <meta name="theme-color">. */
+export function applyAppearance(theme: Theme, paper: PaperStyle): void {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.dataset.paper = paper;
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', FRAME_COLORS[theme]);
+  try {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ theme, paper }));
+  } catch {
+    /* storage non disponibile */
+  }
+}
+
+interface SettingsState {
+  settings: Settings | null;
+  update: (patch: Partial<Pick<Settings, 'theme' | 'paperStyle' | 'showSaint' | 'showQuote' | 'showWeather'>>) => Promise<void>;
+}
+
+const Ctx = createContext<SettingsState | null>(null);
+
+export function SettingsProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const [settings, setSettings] = useState<Settings | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      setSettings(null);
+      return;
+    }
+    api<{ settings: Settings }>('/api/settings')
+      .then(({ settings }) => {
+        setSettings(settings);
+        applyAppearance(settings.theme, settings.paperStyle);
+      })
+      .catch(console.error);
+  }, [user]);
+
+  const update = useCallback<SettingsState['update']>(async (patch) => {
+    // Ottimistico: il cambio di tema è istantaneo, poi si sincronizza col DB.
+    setSettings((s) => {
+      if (!s) return s;
+      const next = { ...s, ...patch };
+      applyAppearance(next.theme, next.paperStyle);
+      return next;
+    });
+    try {
+      const { settings } = await api<{ settings: Settings }>('/api/settings', { method: 'PATCH', body: patch });
+      setSettings(settings);
+      applyAppearance(settings.theme, settings.paperStyle);
+    } catch (e) {
+      console.error(e);
+    }
+  }, []);
+
+  return <Ctx.Provider value={{ settings, update }}>{children}</Ctx.Provider>;
+}
+
+export function useSettings(): SettingsState {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('useSettings fuori da SettingsProvider');
+  return c;
+}

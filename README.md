@@ -3,7 +3,9 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 1 completata.** Include lo scheletro del monorepo, il database, l'autenticazione multi-utente su invito e il deploy Docker/Nginx.
+**Stato: Fase 2 completata.**
+- Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
+- Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
 
 ## Struttura
 
@@ -41,7 +43,7 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 - Il **rate-limit** di `/api/auth/login` è di 5 tentativi ogni 15 minuti per IP, ricavato da `X-Forwarded-For` dietro Nginx. La registrazione è limitata a 10 tentativi all'ora.
 - Le **password** sono protette con `scrypt` nativo di Node, senza dipendenze native da compilare.
 
-### API (Fase 1)
+### API
 
 | Metodo | Percorso | Note |
 |---|---|---|
@@ -54,6 +56,10 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET/POST/DELETE | `/api/invites[/:token]` | solo admin |
 | GET | `/api/users` | solo admin (anagrafica, mai contenuti) |
 | GET | `/api/daily-context/:date` | santo e frase del giorno |
+| GET/PATCH | `/api/settings` | tema, foglio, santo/frase/meteo |
+| GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni`) |
+| GET | `/api/pages?from=&to=` | giorni con appunti (pallini del calendario) |
+| GET | `/api/tags?kind=tag\|mention&q=` | autocomplete per frequenza |
 
 ## Deploy (host Ubuntu)
 

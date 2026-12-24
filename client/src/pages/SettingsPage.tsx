@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Check, Copy, Plus, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, Check, Copy, LogOut, Plus, Trash2, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { useSettings, type PaperStyle, type Theme } from '../settings/SettingsContext';
 import { api, type User } from '../lib/api';
 import { todayISO } from '../lib/dates';
 
@@ -15,7 +16,7 @@ interface Invite {
 const fmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function SettingsPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   return (
     <div className="min-h-dvh">
       <header className="flex items-center gap-2 px-3 sm:px-5 h-14">
@@ -30,10 +31,9 @@ export function SettingsPage() {
             <dt className="text-ink-soft">Username</dt><dd className="font-mono">{user?.username}</dd>
             <dt className="text-ink-soft">Ruolo</dt><dd>{user?.role === 'admin' ? 'Amministratore' : 'Utente'}</dd>
           </dl>
-          <p className="mt-4 text-xs text-ink-soft italic font-body">
-            Temi, stile del foglio, santo/frase/meteo arriveranno con la Fase 2.
-          </p>
+          <button onClick={logout} className="mt-4 btn-ghost -ml-2 flex items-center gap-2 text-sm"><LogOut size={16} /> Esci</button>
         </section>
+        <AppearancePanel />
         {user?.role === 'admin' && <InvitePanel />}
       </main>
     </div>
@@ -130,5 +130,104 @@ function InvitePanel() {
         {invites.length === 0 && <li className="text-sm italic font-body text-ink-soft">Nessun invito creato.</li>}
       </ul>
     </section>
+  );
+}
+
+const THEMES: Array<{ id: Theme; label: string; paper: string; frame: string; ink: string; accent: string; serif: boolean }> = [
+  { id: 'classic', label: 'Classico', paper: '#FAF6EE', frame: '#EDE8DF', ink: '#2B2A29', accent: '#7A283B', serif: true },
+  { id: 'minimal', label: 'Minimal', paper: '#FFFFFF', frame: '#F4F5F7', ink: '#18181B', accent: '#4F46E5', serif: false },
+  { id: 'dark', label: 'Scuro', paper: '#1C1C1E', frame: '#121214', ink: '#E5E5E7', accent: '#D47285', serif: true },
+];
+
+const PAPERS: Array<{ id: PaperStyle; label: string }> = [
+  { id: 'lined', label: 'A righe' },
+  { id: 'dotted', label: 'A puntini' },
+  { id: 'plain', label: 'Liscio' },
+];
+
+function AppearancePanel() {
+  const { settings, update } = useSettings();
+  if (!settings) return null;
+  return (
+    <section className="sheet p-6 space-y-6">
+      <div>
+        <h2 className="font-display text-lg text-accent">Tema</h2>
+        <div className="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label="Tema">
+          {THEMES.map((t) => {
+            const active = settings.theme === t.id;
+            return (
+              <button
+                key={t.id}
+                role="radio"
+                aria-checked={active}
+                onClick={() => update({ theme: t.id })}
+                className={`rounded-xl p-2 text-left transition border-2 ${active ? 'border-accent' : 'border-transparent hover:border-rule'}`}
+              >
+                <div className="rounded-lg p-2.5 h-20 flex flex-col justify-between" style={{ background: t.frame }}>
+                  <div className="rounded-md h-full px-2 py-1.5 relative" style={{ background: t.paper }}>
+                    <span className="absolute top-0 right-2 w-2 h-4" style={{ background: t.accent, clipPath: 'polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)' }} />
+                    <span className="block text-lg leading-none" style={{ color: t.accent, fontFamily: t.serif ? 'var(--font-display)' : 'var(--font-ui)' }}>24</span>
+                    <span className="block mt-1.5 h-0.5 w-3/4 rounded" style={{ background: t.ink, opacity: 0.35 }} />
+                    <span className="block mt-1 h-0.5 w-1/2 rounded" style={{ background: t.ink, opacity: 0.35 }} />
+                  </div>
+                </div>
+                <span className="block text-sm mt-1.5 text-center">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="font-display text-lg text-accent">Foglio degli appunti</h2>
+        <div className="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label="Foglio">
+          {PAPERS.map((p) => {
+            const active = settings.paperStyle === p.id;
+            return (
+              <button
+                key={p.id}
+                role="radio"
+                aria-checked={active}
+                onClick={() => update({ paperStyle: p.id })}
+                className={`rounded-xl p-2 transition border-2 ${active ? 'border-accent' : 'border-transparent hover:border-rule'}`}
+              >
+                <div className="paper-sample rounded-lg h-16 border border-rule" data-sample={p.id} />
+                <span className="block text-sm mt-1.5 text-center">{p.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="font-display text-lg text-accent">Pagina del giorno</h2>
+        <div className="mt-2 divide-y divide-rule">
+          <Toggle label="Santo del giorno" checked={settings.showSaint} onChange={(v) => update({ showSaint: v })} />
+          <Toggle label="Frase del giorno" checked={settings.showQuote} onChange={(v) => update({ showQuote: v })} />
+          <Toggle
+            label="Meteo"
+            hint="Le previsioni automatiche arrivano con la Fase 3."
+            checked={settings.showWeather}
+            onChange={(v) => update({ showWeather: v })}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center justify-between gap-4 py-3 cursor-pointer">
+      <span>
+        <span className="block text-sm">{label}</span>
+        {hint && <span className="block text-xs text-ink-soft">{hint}</span>}
+      </span>
+      <span className="relative inline-flex shrink-0">
+        <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="w-10 h-6 rounded-full bg-rule peer-checked:bg-accent transition-colors" />
+        <span className="absolute top-1 left-1 w-4 h-4 rounded-full bg-paper shadow transition-transform peer-checked:translate-x-4" />
+      </span>
+    </label>
   );
 }
