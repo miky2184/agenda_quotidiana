@@ -12,6 +12,8 @@ export interface Settings {
   showQuote: boolean;
   showWeather: boolean;
   weatherCity: string | null;
+  weatherLat: number | null;
+  weatherLon: number | null;
 }
 
 const FRAME_COLORS: Record<Theme, string> = { classic: '#EDE8DF', minimal: '#F4F5F7', dark: '#121214' };
@@ -32,7 +34,7 @@ export function applyAppearance(theme: Theme, paper: PaperStyle): void {
 
 interface SettingsState {
   settings: Settings | null;
-  update: (patch: Partial<Pick<Settings, 'theme' | 'paperStyle' | 'showSaint' | 'showQuote' | 'showWeather'>>) => Promise<void>;
+  update: (patch: Partial<Omit<Settings, 'weatherCity' | 'weatherLat' | 'weatherLon'>> & { weatherCity?: string; weatherLat?: number; weatherLon?: number }) => Promise<void>;
 }
 
 const Ctx = createContext<SettingsState | null>(null);

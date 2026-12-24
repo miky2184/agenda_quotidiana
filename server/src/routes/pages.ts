@@ -6,6 +6,8 @@ import { dailyPages } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
 import { extractFromDoc, normalizeToken, type PMNode } from '../lib/extract.js';
+import { extractTodoBlocks } from '../lib/todo.js';
+import { syncTodoTasks, tasksForDate } from '../services/tasks.js';
 
 const docSchema = z
   .object({ type: z.literal('doc'), content: z.array(z.unknown()).optional() })
@@ -34,6 +36,7 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
       tags: page?.tags ?? [],
       mentions: page?.mentions ?? [],
       updatedAt: page?.updatedAt ?? null,
+      tasks: await tasksForDate(req.user!.id, req.params.date),
     };
   });
 
@@ -47,15 +50,22 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
       if (!parsed.success) return reply.code(400).send({ error: 'Documento non valido' });
       const doc = parsed.data.contentJson as PMNode;
       const { text, tags, mentions } = extractFromDoc(doc);
-      const [row] = await db
-        .insert(dailyPages)
-        .values({ userId: req.user!.id, pageDate: req.params.date, contentJson: doc, contentText: text, tags, mentions })
-        .onConflictDoUpdate({
-          target: [dailyPages.userId, dailyPages.pageDate],
-          set: { contentJson: doc, contentText: text, tags, mentions, updatedAt: sql`now()` },
-        })
-        .returning({ updatedAt: dailyPages.updatedAt });
-      return { date: req.params.date, tags, mentions, updatedAt: row!.updatedAt };
+      const userId = req.user!.id;
+      const date = req.params.date;
+      const result = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(dailyPages)
+          .values({ userId, pageDate: date, contentJson: doc, contentText: text, tags, mentions })
+          .onConflictDoUpdate({
+            target: [dailyPages.userId, dailyPages.pageDate],
+            set: { contentJson: doc, contentText: text, tags, mentions, updatedAt: sql`now()` },
+          })
+          .returning({ updatedAt: dailyPages.updatedAt });
+        // #todo automatico: ogni blocco con #todo diventa (o aggiorna) un'attività del giorno.
+        await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc));
+        return { updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx) };
+      });
+      return { date, tags, mentions, ...result };
     },
   );
 

@@ -3,6 +3,7 @@ import type { JSONContent } from '@tiptap/react';
 import { api } from '../lib/api';
 import { drafts } from '../lib/drafts';
 import { syncStatus } from '../lib/syncStatus';
+import type { Task } from '../lib/types';
 
 const DEBOUNCE_MS = 500;
 const RETRY_MS = 5000;
@@ -10,10 +11,15 @@ const RETRY_MS = 5000;
 interface PageResponse {
   contentJson: JSONContent;
   updatedAt: string | null;
+  tasks: Task[];
+}
+
+interface PutResponse {
+  tasks: Task[];
 }
 
 /** PUT della pagina; `keepalive` permette di completarlo anche durante la chiusura della scheda. */
-export async function putPage(date: string, json: JSONContent, keepalive = false): Promise<void> {
+export async function putPage(date: string, json: JSONContent, keepalive = false): Promise<PutResponse | null> {
   const res = await fetch(`/api/pages/${date}`, {
     method: 'PUT',
     credentials: 'same-origin',
@@ -22,6 +28,7 @@ export async function putPage(date: string, json: JSONContent, keepalive = false
     keepalive: keepalive && JSON.stringify(json).length < 60_000,
   });
   if (!res.ok) throw new Error(`Salvataggio non riuscito (${res.status})`);
+  return res.headers.get('content-type')?.includes('json') ? ((await res.json()) as PutResponse) : null;
 }
 
 /** Invia le bozze rimaste in sospeso (es. scritte offline) — all'avvio e al ritorno online. */
@@ -46,8 +53,10 @@ export async function flushPendingDrafts(userId: string, except?: string): Promi
  * Documento di una giornata con autosave invisibile:
  * bozza locale immediata + PUT al server con debounce di 500 ms, retry automatico.
  */
-export function usePageDoc(userId: string, date: string) {
+export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[]) => void) {
   const [initial, setInitial] = useState<JSONContent | null>(null);
+  const onTasksRef = useRef(onTasks);
+  onTasksRef.current = onTasks;
   const [loadError, setLoadError] = useState<string | null>(null);
   const latest = useRef<{ json: JSONContent; ts: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -63,6 +72,7 @@ export function usePageDoc(userId: string, date: string) {
     api<PageResponse>(`/api/pages/${date}`)
       .then((page) => {
         if (!alive) return;
+        onTasksRef.current?.(page.tasks ?? []);
         if (draft) {
           setInitial(draft.json);
           latest.current = draft;
@@ -93,9 +103,10 @@ export function usePageDoc(userId: string, date: string) {
     if (latest.current !== snap) return; // nel frattempo è arrivata una versione più nuova
     syncStatus.pending(key);
     const p = putPage(date, snap.json);
-    inflight.current = p;
+    inflight.current = p.then(() => undefined);
     try {
-      await p;
+      const res = await p;
+      if (res?.tasks) onTasksRef.current?.(res.tasks);
       drafts.clear(userId, date, snap.ts);
       if (latest.current === snap) {
         latest.current = null;
@@ -105,7 +116,7 @@ export function usePageDoc(userId: string, date: string) {
       syncStatus.failed(key);
       schedule(RETRY_MS);
     } finally {
-      if (inflight.current === p) inflight.current = null;
+      inflight.current = null;
     }
   }, [userId, date, key]); // eslint-disable-line react-hooks/exhaustive-deps
 

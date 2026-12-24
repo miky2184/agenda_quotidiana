@@ -12,6 +12,9 @@ import { inviteRoutes } from './routes/invites.js';
 import { dailyContextRoutes } from './routes/daily-context.js';
 import { settingsRoutes } from './routes/settings.js';
 import { pageRoutes } from './routes/pages.js';
+import { taskRoutes } from './routes/tasks.js';
+import { calendarRoutes } from './routes/calendar.js';
+import { libraryRoutes } from './routes/library.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -35,6 +38,9 @@ export async function buildApp() {
   await app.register(dailyContextRoutes);
   await app.register(settingsRoutes);
   await app.register(pageRoutes);
+  await app.register(taskRoutes);
+  await app.register(calendarRoutes);
+  await app.register(libraryRoutes);
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');

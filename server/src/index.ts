@@ -4,7 +4,9 @@ import { sql } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { seedStaticTables } from './db/seed.js';
 import { purgeExpiredSessions } from './auth/session.js';
+import cron from 'node-cron';
 import { buildApp } from './app.js';
+import { syncAllFeeds } from './services/calendar.js';
 
 await runMigrations();
 await seedStaticTables();
@@ -15,6 +17,10 @@ const app = await buildApp();
 // Pulizia periodica delle sessioni scadute (ogni 6 ore).
 const purgeTimer = setInterval(() => purgeExpiredSessions().catch((e) => app.log.error(e)), 6 * 3600_000);
 purgeTimer.unref();
+
+// Calendari .ics: sincronizzazione ogni 15 minuti (+ una subito dopo l'avvio).
+cron.schedule('*/15 * * * *', () => void syncAllFeeds(app.log), { noOverlap: true });
+setTimeout(() => void syncAllFeeds(app.log), 10_000).unref();
 
 await app.listen({ port: config.port, host: config.host });
 app.log.info(`Agenda Quotidiana in ascolto su ${config.host}:${config.port} — pubblico: ${config.publicUrl}`);

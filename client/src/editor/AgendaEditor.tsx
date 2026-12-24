@@ -7,6 +7,7 @@ import { BlockId, BLOCK_ID_META, assignBlockIds } from './extensions/BlockId';
 import { TimeStamp } from './extensions/TimeStamp';
 import { TagHighlight } from './extensions/TagHighlight';
 import { TagSuggestion } from './extensions/TagSuggestion';
+import { TodoBadge } from './extensions/TodoBadge';
 
 interface Props {
   content: JSONContent;
@@ -36,6 +37,7 @@ export function AgendaEditor({ content, onChange, onReady, onFocusChange }: Prop
       TimeStamp,
       TagHighlight,
       TagSuggestion,
+      TodoBadge,
     ],
     content,
     autofocus: false,

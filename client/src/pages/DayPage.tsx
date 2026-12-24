@@ -1,20 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Editor } from '@tiptap/react';
 import { AppHeader } from '../components/AppHeader';
-import { MonthCalendar } from '../components/MonthCalendar';
+import { DayTasks } from '../components/DayTasks';
+import { EventList, WeatherBadge } from '../components/DayContext';
+import { todoBadgeKey } from '../editor/extensions/TodoBadge';
 import { AgendaEditor } from '../editor/AgendaEditor';
 import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
 import { usePageDoc } from '../hooks/usePageDoc';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
+import type { DailyContext, Task } from '../lib/types';
 import { addDays, dayOfYear, isoWeek, monthName, parseISODate, todayISO, weekdayName } from '../lib/dates';
-
-interface DailyContext {
-  saint: string | null;
-  quote: { text: string; author: string } | null;
-}
 
 function useMedia(query: string): boolean {
   const [match, setMatch] = useState(() => window.matchMedia(query).matches);
@@ -37,9 +35,53 @@ export function DayPage() {
 function DayView({ date, parsed }: { date: string; parsed: Date }) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { initial, loadError, onChange } = usePageDoc(user!.id, date);
+  const [tasks, setTasksState] = useState<Task[] | null>(null);
+  const setTasks = useCallback((fn: (t: Task[]) => Task[]) => setTasksState((t) => fn(t ?? [])), []);
+  const { initial, loadError, onChange } = usePageDoc(user!.id, date, setTasksState);
   const [ctx, setCtx] = useState<DailyContext | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  // Badge #todo negli appunti ↔ checklist: lo stato delle attività decora il testo.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const map = new Map<string, { id: string; done: boolean }>();
+    for (const t of tasks ?? []) if (t.sourceBlockId && t.pageDate === date) map.set(t.sourceBlockId, { id: t.id, done: t.isCompleted });
+    editor.storage.todoBadge.tasks = map;
+    editor.view.dispatch(editor.state.tr.setMeta(todoBadgeKey, true).setMeta('addToHistory', false));
+  }, [editor, tasks, date]);
+
+  const toggleTask = useCallback(
+    async (task: Task) => {
+      const next = !task.isCompleted;
+      setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, isCompleted: next } : t)));
+      try {
+        await api(`/api/tasks/${task.id}`, { method: 'PATCH', body: { isCompleted: next } });
+      } catch {
+        setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, isCompleted: !next } : t)));
+      }
+    },
+    [setTasks],
+  );
+
+  // Click sul badge #todo dentro l'editor.
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  useEffect(() => {
+    if (!editor) return;
+    editor.storage.todoBadge.onToggle = (id) => {
+      const t = tasksRef.current?.find((x) => x.id === id);
+      if (t && !t.rolledOverTo) void toggleTask(t);
+    };
+  }, [editor, toggleTask]);
+
+  const jumpToBlock = (blockId: string) => {
+    const el = editor?.view.dom.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('block-flash');
+    void el.offsetWidth;
+    el.classList.add('block-flash');
+  };
   const [focused, setFocused] = useState(false);
   const coarse = useMedia('(pointer: coarse)');
   const isToday = date === todayISO();
@@ -130,10 +172,31 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
               {ctx?.saint && <p className="mt-2 font-body italic text-ink">{ctx.saint}</p>}
             </Collapsible>
 
-            <div className="hidden spread:block">
-              <div className="editorial-rule my-7"><span className="text-[8px]">◆</span></div>
-              <MonthCalendar selected={date} onSelect={go} />
-            </div>
+            {ctx?.weather && (
+              <div className="mt-4">
+                <WeatherBadge weather={ctx.weather} />
+              </div>
+            )}
+
+            <div className="editorial-rule my-6"><span className="text-[8px]">◆</span></div>
+
+            {ctx && ctx.events.length > 0 && (
+              <LeftSection storageKey="day-events" title="Calendario" count={ctx.events.length}>
+                <EventList events={ctx.events} date={date} />
+              </LeftSection>
+            )}
+
+            <LeftSection
+              storageKey="day-tasks"
+              title={isToday ? 'Da fare oggi' : 'Da fare'}
+              count={tasks?.filter((t) => !t.isCompleted && !t.rolledOverTo).length}
+            >
+              {tasks ? (
+                <DayTasks date={date} isToday={isToday} tasks={tasks} setTasks={setTasks} onToggle={toggleTask} onJumpToBlock={jumpToBlock} />
+              ) : (
+                <div className="h-4 w-1/2 rounded bg-rule/70 animate-pulse" />
+              )}
+            </LeftSection>
 
             {quote && <footer className="hidden spread:block mt-auto pt-8 border-t border-rule">{quote}</footer>}
           </section>
@@ -165,6 +228,29 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
 
       {editor && focused && coarse && <KeyboardToolbar editor={editor} />}
     </div>
+  );
+}
+
+/** Sezione della pagina sinistra con titolo; comprimibile in colonna singola. */
+function LeftSection({ storageKey, title, count, children }: { storageKey: string; title: string; count?: number; children: ReactNode }) {
+  const key = `agenda:collapse:${storageKey}`;
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(key) === '1');
+  const toggle = () =>
+    setCollapsed((c) => {
+      localStorage.setItem(key, c ? '0' : '1');
+      return !c;
+    });
+  return (
+    <section className="mb-6">
+      <h3 className="flex items-center gap-2 mb-2">
+        <button type="button" onClick={toggle} aria-expanded={!collapsed} className="flex items-center gap-2 spread:pointer-events-none">
+          <span className="section-label">{title}</span>
+          {!!count && <span className="text-[10px] font-semibold rounded-full bg-accent/10 text-accent px-1.5">{count}</span>}
+          <ChevronDown size={14} className={`spread:hidden text-ink-soft transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+        </button>
+      </h3>
+      <div className={collapsed ? 'hidden spread:block' : ''}>{children}</div>
+    </section>
   );
 }
 

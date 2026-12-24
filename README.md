@@ -3,9 +3,10 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 2 completata.**
+**Stato: Fase 3 completata.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
+- Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
 
 ## Struttura
 
@@ -55,11 +56,27 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET | `/api/auth/me` | |
 | GET/POST/DELETE | `/api/invites[/:token]` | solo admin |
 | GET | `/api/users` | solo admin (anagrafica, mai contenuti) |
-| GET | `/api/daily-context/:date` | santo e frase del giorno |
-| GET/PATCH | `/api/settings` | tema, foglio, santo/frase/meteo |
-| GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni`) |
+| GET | `/api/daily-context/:date` | santo, frase, meteo ed eventi del giorno |
+| GET | `/api/geocode?q=` | ricerca località (Open-Meteo) |
+| GET/PATCH | `/api/settings` | tema, foglio, santo/frase/meteo, località meteo |
+| GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni` e sincronizza le attività `#todo`) |
 | GET | `/api/pages?from=&to=` | giorni con appunti (pallini del calendario) |
 | GET | `/api/tags?kind=tag\|mention&q=` | autocomplete per frequenza |
+| GET/POST | `/api/tasks?date=` · `/api/tasks` | attività del giorno / nuova attività manuale |
+| PATCH/DELETE | `/api/tasks/:id` | completamento; titolo ed eliminazione solo per le manuali (409 per le `#todo`) |
+| POST | `/api/tasks/:id/move` | rimando: `{ to }`, l'originale resta con "→ data" |
+| GET | `/api/tasks/open` | tutte le attività aperte (vista `/todos`) |
+| GET/POST | `/api/tasks/carryover` | attività rimaste aperte nei giorni precedenti / importale |
+| GET/POST | `/api/calendar/feeds` | calendari `.ics` (l'aggiunta sincronizza subito e rifiuta URL non validi) |
+| PATCH/DELETE | `/api/calendar/feeds/:id` | nome e colore / rimozione |
+| POST | `/api/calendar/feeds/:id/sync` | sincronizzazione manuale |
+| GET | `/api/library` · `/api/library/:year` | volumi per anno / giorni scritti dell'anno |
+
+### Variabili opzionali (Fase 3)
+
+- `APP_TIMEZONE` (default `Europe/Rome`): fuso usato per "oggi", per il meteo e per gli eventi di tutto il giorno.
+- `ALLOW_PRIVATE_URLS=true`: permette feed `.ics` su indirizzi privati o `localhost`. Per default sono bloccati, contro gli abusi di tipo SSRF; serve solo per i test.
+- Il server deve poter uscire verso `api.open-meteo.com`, `geocoding-api.open-meteo.com` e gli host dei calendari.
 
 ## Deploy (host Ubuntu)
 
@@ -78,7 +95,7 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
    ```bash
    sudo mkdir -p /srv/agenda/uploads && sudo chown 1000:1000 /srv/agenda/uploads
    ```
-3. **Configurazione**: `cp .env.example .env`, poi imposta `DATABASE_URL=postgres://agenda:…@host.docker.internal:5432/agenda` e, se vuoi, `INVITE_CODE`.
+3. **Configurazione**: `cp .env.example .env`, poi imposta `DATABASE_URL=postgres://agenda:…@host.docker.internal:5433/agenda` (la porta del cluster: verificala con `pg_lsclusters`) e, se vuoi, `INVITE_CODE`.
 4. **Avvio**: `docker compose up -d --build`. Il container ascolta solo su `127.0.0.1:3000` e all'avvio applica migrazioni e seed.
 5. **Nginx**: copia `deploy/nginx.conf.example`, poi esegui `sudo nginx -t && sudo systemctl reload nginx`.
 

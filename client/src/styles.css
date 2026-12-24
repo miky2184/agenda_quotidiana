@@ -287,3 +287,20 @@ body {
 }
 .page-in { animation: page-in 0.22s ease-out; }
 @media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }
+
+/* Badge #todo collegato alla checklist */
+.todo-chip { cursor: pointer; border-bottom: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
+.todo-chip.todo-done {
+  color: #3f7d5a;
+  background: color-mix(in srgb, #3f7d5a 12%, transparent);
+  border-bottom-color: transparent;
+  border-radius: 4px;
+}
+.todo-chip.todo-done::before { content: "✓ "; }
+[data-theme="dark"] .todo-chip.todo-done { color: #7fc79d; background: color-mix(in srgb, #7fc79d 14%, transparent); }
+/* Lampeggio del blocco quando si salta dalla checklist alla frase */
+@keyframes block-flash { from { background: color-mix(in srgb, var(--accent) 18%, transparent); } to { background: transparent; } }
+.block-flash { animation: block-flash 1.4s ease-out; border-radius: 4px; }
+.task-check { width: 1rem; height: 1rem; accent-color: var(--accent); cursor: pointer; flex: none; }
+.task-check:disabled { cursor: default; opacity: 0.5; }
+.section-label { font-family: var(--font-ui); font-size: 0.68rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); font-weight: 600; }

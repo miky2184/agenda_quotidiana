@@ -5,6 +5,9 @@ import { AuthPage } from './pages/AuthPage';
 import { DayPage } from './pages/DayPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
+import { LibraryPage } from './pages/LibraryPage';
+import { LibraryYearPage } from './pages/LibraryYearPage';
+import { TodosPage } from './pages/TodosPage';
 import { SettingsProvider } from './settings/SettingsContext';
 import { flushPendingDrafts } from './hooks/usePageDoc';
 import { useEffect } from 'react';
@@ -57,8 +60,9 @@ const router = createBrowserRouter([
       { path: '/', element: <TodayRedirect /> },
       { path: '/day/:date', element: <DayPage /> },
       { path: '/settings', element: <SettingsPage /> },
-      { path: '/library', element: <ComingSoonPage title="Libreria" phase={3} description="I tuoi anni come volumi sullo scaffale, con copertina, statistiche e indice dei mesi." /> },
-      { path: '/todos', element: <ComingSoonPage title="To-Do & Promemoria" phase={3} description="Tutte le attività aperte su tutta la storia, e i promemoria attivi (Fase 6)." /> },
+      { path: '/library', element: <LibraryPage /> },
+      { path: '/library/:year', element: <LibraryYearPage /> },
+      { path: '/todos', element: <TodosPage /> },
       { path: '/dossier', element: <ComingSoonPage title="Dossier" phase={4} description="Il fascicolo cronologico di ogni #tag e @persona, su tutti gli anni." /> },
       { path: '*', element: <TodayRedirect /> },
     ],
