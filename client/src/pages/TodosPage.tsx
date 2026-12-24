@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useCachedApi } from '../lib/cache';
 import { Link } from 'react-router';
 import { ArrowDownToLine, BellRing } from 'lucide-react';
 import { PageShell } from '../components/PageShell';
@@ -41,13 +42,12 @@ export function TodosPage() {
 }
 
 function OpenTasks() {
-  const [tasks, setTasks] = useState<Task[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, setData, error: loadError } = useCachedApi<{ tasks: Task[] }>('/api/tasks/open');
+  const tasks = data?.tasks ?? null;
+  const setTasks = (fn: (t: Task[] | null) => Task[]) => setData((d) => ({ tasks: fn(d?.tasks ?? null) }));
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? loadError;
   const today = todayISO();
-
-  useEffect(() => {
-    api<{ tasks: Task[] }>('/api/tasks/open').then((r) => setTasks(r.tasks)).catch((e) => setError((e as Error).message));
-  }, []);
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Operazione non riuscita');
 

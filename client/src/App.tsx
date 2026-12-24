@@ -3,15 +3,21 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import { FullPageSpinner } from './components/FullPageSpinner';
 import { AuthPage } from './pages/AuthPage';
 import { DayPage } from './pages/DayPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { LibraryPage } from './pages/LibraryPage';
-import { LibraryYearPage } from './pages/LibraryYearPage';
-import { TodosPage } from './pages/TodosPage';
-import { DossierIndexPage, DossierPage } from './pages/DossierPage';
 import { SettingsProvider } from './settings/SettingsContext';
-import { flushPendingDrafts } from './hooks/usePageDoc';
-import { useEffect } from 'react';
-import { todayISO } from './lib/dates';
+import { flushPendingDrafts, prefetchPages } from './hooks/usePageDoc';
+import { lazy, Suspense, useEffect } from 'react';
+import { addDays, todayISO } from './lib/dates';
+import { SearchModal, useSearchShortcut } from './components/SearchModal';
+import { UpdatePrompt } from './components/UpdatePrompt';
+import { drafts } from './lib/drafts';
+
+// La pagina del giorno è nel bundle iniziale (si apre in meno di un secondo); il resto si carica al bisogno.
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const LibraryPage = lazy(() => import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })));
+const LibraryYearPage = lazy(() => import('./pages/LibraryYearPage').then((m) => ({ default: m.LibraryYearPage })));
+const TodosPage = lazy(() => import('./pages/TodosPage').then((m) => ({ default: m.TodosPage })));
+const DossierIndexPage = lazy(() => import('./pages/DossierPage').then((m) => ({ default: m.DossierIndexPage })));
+const DossierPage = lazy(() => import('./pages/DossierPage').then((m) => ({ default: m.DossierPage })));
 
 function RequireAuth() {
   const { user, loading, needsSetup } = useAuth();
@@ -21,15 +27,37 @@ function RequireAuth() {
   return <PendingDraftsSync userId={user.id} />;
 }
 
-/** All'avvio e al ritorno online invia le bozze rimaste in sospeso (scritte offline). */
+/**
+ * All'avvio e al ritorno online svuota la coda di sincronizzazione (pagine scritte offline)
+ * e precarica i giorni vicini a oggi, così restano leggibili senza rete.
+ */
 function PendingDraftsSync({ userId }: { userId: string }) {
+  useSearchShortcut();
   useEffect(() => {
-    void flushPendingDrafts(userId);
-    const on = () => void flushPendingDrafts(userId);
-    window.addEventListener('online', on);
-    return () => window.removeEventListener('online', on);
+    const sync = async () => {
+      await flushPendingDrafts();
+      const today = todayISO();
+      await prefetchPages([-3, -2, -1, 1].map((n) => addDays(today, n)));
+    };
+    void sync();
+    window.addEventListener('online', sync);
+    // Server irraggiungibile ma rete presente (es. NUC riavviato): niente evento "online", si riprova da soli.
+    const retry = window.setInterval(async () => {
+      if ((await drafts.count()) > 0) void flushPendingDrafts();
+    }, 15_000);
+    return () => {
+      window.removeEventListener('online', sync);
+      window.clearInterval(retry);
+    };
   }, [userId]);
-  return <Outlet />;
+  return (
+    <>
+      <Suspense fallback={<FullPageSpinner />}>
+        <Outlet />
+      </Suspense>
+      <SearchModal />
+    </>
+  );
 }
 
 function PublicOnly({ mode }: { mode: 'login' | 'setup' | 'register' }) {
@@ -75,6 +103,7 @@ export function App() {
     <AuthProvider>
       <SettingsProvider>
         <RouterProvider router={router} />
+        <UpdatePrompt />
       </SettingsProvider>
     </AuthProvider>
   );

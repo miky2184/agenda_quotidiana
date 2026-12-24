@@ -42,3 +42,17 @@ export const syncStatus = {
 export function useSyncState(): SyncState {
   return useSyncExternalStore(syncStatus.subscribe, syncStatus.get, syncStatus.get);
 }
+
+const subscribeOnline = (l: () => void) => {
+  window.addEventListener('online', l);
+  window.addEventListener('offline', l);
+  return () => {
+    window.removeEventListener('online', l);
+    window.removeEventListener('offline', l);
+  };
+};
+
+/** Connessione del dispositivo (navigator.onLine). */
+export function useOnline(): boolean {
+  return useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+}

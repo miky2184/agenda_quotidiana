@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { PageShell } from '../components/PageShell';
-import { api } from '../lib/api';
+import { useCachedApi } from '../lib/cache';
 
 export interface Volume {
   year: number;
@@ -16,11 +15,8 @@ export const coverFor = (year: number) => `/covers/${COVERS[((year % 4) + 4) % 4
 
 /** Libreria: ogni anno è un volume sullo scaffale. */
 export function LibraryPage() {
-  const [volumes, setVolumes] = useState<Volume[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api<{ volumes: Volume[] }>('/api/library').then((r) => setVolumes(r.volumes)).catch((e) => setError((e as Error).message));
-  }, []);
+  const { data, error } = useCachedApi<{ volumes: Volume[] }>('/api/library');
+  const volumes = data?.volumes;
 
   return (
     <PageShell title="Libreria" wide>
