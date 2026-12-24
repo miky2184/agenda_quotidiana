@@ -6,12 +6,13 @@ import { AppHeader } from '../components/AppHeader';
 import { DayTasks } from '../components/DayTasks';
 import { EventList, WeatherBadge } from '../components/DayContext';
 import { todoBadgeKey } from '../editor/extensions/TodoBadge';
+import { Backlinks, ChipPill, OnThisDay } from '../components/DayMemory';
 import { AgendaEditor } from '../editor/AgendaEditor';
 import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
 import { usePageDoc } from '../hooks/usePageDoc';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
-import type { DailyContext, Task } from '../lib/types';
+import type { DailyContext, PageMemory, Task } from '../lib/types';
 import { addDays, dayOfYear, isoWeek, monthName, parseISODate, todayISO, weekdayName } from '../lib/dates';
 
 function useMedia(query: string): boolean {
@@ -87,9 +88,12 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   const isToday = date === todayISO();
   const go = (iso: string) => navigate(`/day/${iso}`);
 
+  const [memory, setMemory] = useState<PageMemory | null>(null);
+
   useEffect(() => {
     let alive = true;
     api<DailyContext>(`/api/daily-context/${date}`).then((c) => alive && setCtx(c)).catch(() => {});
+    api<PageMemory>(`/api/pages/${date}/memory`).then((m) => alive && setMemory(m)).catch(() => {});
     return () => {
       alive = false;
     };
@@ -198,6 +202,8 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
               )}
             </LeftSection>
 
+            {memory && <OnThisDay items={memory.onThisDay} year={year} />}
+
             {quote && <footer className="hidden spread:block mt-auto pt-8 border-t border-rule">{quote}</footer>}
           </section>
 
@@ -208,7 +214,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
               <h2 className="font-display text-lg text-accent">Appunti</h2>
               {editor && !coarse && <EditorToolbar editor={editor} variant="inline" />}
             </div>
-            <div className="paper flex-1 px-6 sm:px-9 pt-1 rounded-b-[14px]" onClick={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}>
+            <div className={`paper flex-1 px-6 sm:px-9 pt-1 ${memory?.backlinks.length ? '' : 'rounded-b-[14px]'}`} onClick={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}>
               {loadError ? (
                 <p className="text-danger text-sm py-8">Impossibile caricare la pagina: {loadError}</p>
               ) : initial ? (
@@ -220,6 +226,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
                 </div>
               )}
             </div>
+            {memory && <Backlinks items={memory.backlinks} />}
           </section>
 
           {quote && <footer className="spread:hidden sheet px-6 py-5">{quote}</footer>}
@@ -227,6 +234,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
       </main>
 
       {editor && focused && coarse && <KeyboardToolbar editor={editor} />}
+      <ChipPill editor={editor} />
     </div>
   );
 }

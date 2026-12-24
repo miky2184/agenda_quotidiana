@@ -69,3 +69,37 @@ export function extractFromDoc(doc: PMNode): { text: string; tags: string[]; men
   const text = docToText(doc);
   return { text, tags: extractMatches(text, TAG_RE), mentions: extractMatches(text, MENTION_RE) };
 }
+
+/** Collegamenti tra date: [[YYYY-MM-DD]] (stessa regex in client/src/lib/tags.ts). */
+export const LINK_RE = /\[\[(\d{4}-\d{2}-\d{2})\]\]/g;
+
+export function extractLinks(text: string, selfDate: string, isValid: (d: string) => boolean): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(LINK_RE)) if (m[1] !== selfDate && isValid(m[1]!)) out.add(m[1]!);
+  return [...out];
+}
+
+export interface TextBlock {
+  blockId: string | null;
+  /** Nodo testuale (paragraph/heading/codeBlock) così com'è nel documento, per il rendering. */
+  node: PMNode;
+  text: string;
+  /** Solo per le voci di checklist. */
+  checked?: boolean;
+}
+
+/** Tutti i blocchi di testo del documento, in ordine (le voci di checklist portano lo stato). */
+export function textBlocks(doc: PMNode): TextBlock[] {
+  const out: TextBlock[] = [];
+  const walk = (node: PMNode, checked?: boolean) => {
+    if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'codeBlock') {
+      const text = docToText({ type: 'doc', content: [node] });
+      if (text) out.push({ blockId: (node.attrs?.blockId as string) ?? null, node, text, ...(checked !== undefined && { checked }) });
+      return;
+    }
+    const c = node.type === 'taskItem' ? Boolean(node.attrs?.checked) : checked;
+    node.content?.forEach((child) => walk(child, c));
+  };
+  walk(doc);
+  return out;
+}

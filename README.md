@@ -3,10 +3,11 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 3 completata.**
+**Stato: Fase 4 completata.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
 - Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
+- Fase 4: Dossier `/dossier` con l'indice di tutti i `#tag` e le `@persone` e il fascicolo cronologico dei soli paragrafi pertinenti, su tutti gli anni (con stampa); collegamenti `[[YYYY-MM-DD]]` con autocomplete digitando `[[` e footer *Citata il…* sulla data citata; box *In questo giorno* con gli appunti dello stesso giorno degli anni passati. Toccando un chip nell'editor appare una pillola per aprire il Dossier o la data; con Cmd/Ctrl+click si apre subito.
 
 ## Struttura
 
@@ -59,7 +60,7 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET | `/api/daily-context/:date` | santo, frase, meteo ed eventi del giorno |
 | GET | `/api/geocode?q=` | ricerca località (Open-Meteo) |
 | GET/PATCH | `/api/settings` | tema, foglio, santo/frase/meteo, località meteo |
-| GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni` e sincronizza le attività `#todo`) |
+| GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni` e sincronizza le attività `#todo` e i collegamenti `[[data]]`) |
 | GET | `/api/pages?from=&to=` | giorni con appunti (pallini del calendario) |
 | GET | `/api/tags?kind=tag\|mention&q=` | autocomplete per frequenza |
 | GET/POST | `/api/tasks?date=` · `/api/tasks` | attività del giorno / nuova attività manuale |
@@ -71,6 +72,9 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | PATCH/DELETE | `/api/calendar/feeds/:id` | nome e colore / rimozione |
 | POST | `/api/calendar/feeds/:id/sync` | sincronizzazione manuale |
 | GET | `/api/library` · `/api/library/:year` | volumi per anno / giorni scritti dell'anno |
+| GET | `/api/dossier` | indice dei `#tag` e delle `@persone` (giorni, ultima citazione) |
+| GET | `/api/dossier/:kind/:name` | fascicolo: `kind` = `tag` o `mention`, solo i paragrafi che li citano |
+| GET | `/api/pages/:date/memory` | backlink `[[data]]` (*Citata il…*) e *In questo giorno* |
 
 ### Variabili opzionali (Fase 3)
 

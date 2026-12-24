@@ -2,10 +2,10 @@ import { and, asc, between, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { dailyPages } from '../db/schema.js';
+import { dailyPages, pageLinks } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
-import { extractFromDoc, normalizeToken, type PMNode } from '../lib/extract.js';
+import { extractFromDoc, extractLinks, normalizeToken, type PMNode } from '../lib/extract.js';
 import { extractTodoBlocks } from '../lib/todo.js';
 import { syncTodoTasks, tasksForDate } from '../services/tasks.js';
 
@@ -61,6 +61,12 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
             set: { contentJson: doc, contentText: text, tags, mentions, updatedAt: sql`now()` },
           })
           .returning({ updatedAt: dailyPages.updatedAt });
+        // Collegamenti [[YYYY-MM-DD]] → page_links (alimenta i "Citata il…" della data di destinazione).
+        const links = extractLinks(text, date, (d) => parseISODate(d) !== null);
+        await tx.delete(pageLinks).where(and(eq(pageLinks.userId, userId), eq(pageLinks.sourceDate, date)));
+        if (links.length) {
+          await tx.insert(pageLinks).values(links.map((targetDate) => ({ userId, sourceDate: date, targetDate })));
+        }
         // #todo automatico: ogni blocco con #todo diventa (o aggiorna) un'attività del giorno.
         await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc));
         return { updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx) };

@@ -1,0 +1,172 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, Navigate, useParams } from 'react-router';
+import { ArrowDownUp, AtSign, FolderOpen, Hash, Printer, Search } from 'lucide-react';
+import { PageShell } from '../components/PageShell';
+import { BlockView } from '../components/BlockView';
+import { api } from '../lib/api';
+import type { PageQuote } from '../lib/types';
+import { normalizeToken } from '../lib/tags';
+import { parseISODate, weekdayName } from '../lib/dates';
+
+interface IndexItem {
+  name: string;
+  pages: number;
+  last: string;
+}
+
+const fmtDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long' });
+const fmtFull = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+const full = (iso: string) => fmtFull.format(parseISODate(iso)!);
+
+/** Indice del Dossier: tutti i #tag e le @persone, filtrabili. */
+export function DossierIndexPage() {
+  const [data, setData] = useState<{ tags: IndexItem[]; mentions: IndexItem[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    api<{ tags: IndexItem[]; mentions: IndexItem[] }>('/api/dossier').then(setData).catch((e) => setError((e as Error).message));
+  }, []);
+
+  const term = normalizeToken(q.replace(/^[#@]/, ''));
+  const filter = (list: IndexItem[]) => list.filter((i) => i.name.includes(term) && i.name !== 'todo');
+
+  return (
+    <PageShell title="Dossier">
+      <p className="font-body italic text-ink-soft mb-4">
+        Il fascicolo di ogni <span className="tag-chip">#tag</span> e di ogni <span className="mention-chip">@persona</span>, su tutti gli anni.
+      </p>
+      <div className="relative mb-5">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
+        <input className="field w-full !pl-9" placeholder="Cerca un tag o una persona…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtra" />
+      </div>
+      {error && <p className="text-danger text-sm">{error}</p>}
+      {data && !data.tags.length && !data.mentions.length && (
+        <div className="sheet p-10 text-center">
+          <FolderOpen className="mx-auto text-accent" aria-hidden />
+          <p className="mt-3 font-body italic text-ink-soft">Ancora nessun fascicolo: scrivi un #tag o una @persona negli appunti.</p>
+        </div>
+      )}
+      {data && (data.tags.length > 0 || data.mentions.length > 0) && (
+        <div className="grid sm:grid-cols-2 gap-4">
+          <IndexColumn title="Tag" icon={<Hash size={15} />} kind="tag" items={filter(data.tags)} />
+          <IndexColumn title="Persone" icon={<AtSign size={15} />} kind="mention" items={filter(data.mentions)} />
+        </div>
+      )}
+    </PageShell>
+  );
+}
+
+function IndexColumn({ title, icon, kind, items }: { title: string; icon: React.ReactNode; kind: 'tag' | 'mention'; items: IndexItem[] }) {
+  return (
+    <section className="sheet px-5 py-4">
+      <h2 className="section-label flex items-center gap-1.5 mb-2">{icon}{title}</h2>
+      {items.length === 0 ? (
+        <p className="text-sm italic text-ink-soft">Nessun risultato.</p>
+      ) : (
+        <ul className="divide-y divide-rule/70">
+          {items.map((i) => (
+            <li key={i.name}>
+              <Link to={`/dossier/${kind}/${encodeURIComponent(i.name)}`} className="flex items-baseline gap-2 py-1.5 group">
+                <span className={kind === 'tag' ? 'tag-chip' : 'mention-chip'}>{kind === 'tag' ? '#' : '@'}{i.name}</span>
+                <span className="ml-auto text-xs text-ink-soft tabular-nums">
+                  {i.pages} {i.pages === 1 ? 'giorno' : 'giorni'} · {fmtDay.format(parseISODate(i.last)!)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Fascicolo cronologico di un #tag o di una @persona: solo i paragrafi pertinenti. */
+export function DossierPage() {
+  const { kind = '', name = '' } = useParams();
+  const [data, setData] = useState<{ entries: PageQuote[]; truncated: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem('agenda:dossier-order') === 'desc');
+  const valid = kind === 'tag' || kind === 'mention';
+
+  useEffect(() => {
+    if (!valid) return;
+    setData(null);
+    setError(null);
+    api<{ entries: PageQuote[]; truncated: boolean }>(`/api/dossier/${kind}/${encodeURIComponent(name)}`)
+      .then(setData)
+      .catch((e) => setError((e as Error).message));
+  }, [kind, name, valid]);
+
+  const entries = useMemo(() => (data ? (newestFirst ? [...data.entries].reverse() : data.entries) : []), [data, newestFirst]);
+  if (!valid) return <Navigate to="/dossier" replace />;
+
+  const sigil = kind === 'tag' ? '#' : '@';
+  const highlight = `${kind}:${normalizeToken(name)}`;
+  const paragraphs = data?.entries.reduce((n, e) => n + e.blocks.length, 0) ?? 0;
+  let lastYear: string | null = null;
+
+  const toggleOrder = () =>
+    setNewestFirst((v) => {
+      localStorage.setItem('agenda:dossier-order', v ? 'asc' : 'desc');
+      return !v;
+    });
+
+  return (
+    <PageShell title={<span className="no-print">Dossier</span>} back="/dossier">
+      <div className="sheet px-6 sm:px-9 py-7">
+        <div className="ribbon no-print" aria-hidden />
+        <p className="section-label">{kind === 'tag' ? 'Fascicolo del tag' : 'Fascicolo della persona'}</p>
+        <h1 className={`mt-1 font-display text-4xl ${kind === 'tag' ? 'text-accent' : 'text-ink'}`}>
+          {sigil}
+          {normalizeToken(name)}
+        </h1>
+        {data && data.entries.length > 0 && (
+          <p className="mt-2 text-sm text-ink-soft">
+            {data.entries.length} {data.entries.length === 1 ? 'giorno' : 'giorni'} · {paragraphs} {paragraphs === 1 ? 'paragrafo' : 'paragrafi'} · dal{' '}
+            {full(data.entries[0]!.date)} al {full(data.entries[data.entries.length - 1]!.date)}
+          </p>
+        )}
+        <div className="mt-4 flex gap-2 no-print">
+          <button className="btn-ghost text-sm flex items-center gap-1.5 -ml-2" onClick={toggleOrder}>
+            <ArrowDownUp size={15} /> {newestFirst ? 'Dal più recente' : 'Dal più vecchio'}
+          </button>
+          <button className="btn-ghost text-sm flex items-center gap-1.5" onClick={() => window.print()} disabled={!data?.entries.length}>
+            <Printer size={15} /> Stampa Dossier
+          </button>
+        </div>
+
+        <div className="editorial-rule my-6"><span className="text-[8px]">◆</span></div>
+
+        {error && <p className="text-danger text-sm">{error}</p>}
+        {!data && !error && <div className="h-4 w-2/3 rounded bg-rule/70 animate-pulse" />}
+        {data && !data.entries.length && <p className="font-body italic text-ink-soft">Nessun paragrafo cita {sigil}{normalizeToken(name)}.</p>}
+
+        <div className="space-y-5">
+          {entries.map((e) => {
+            const year = e.date.slice(0, 4);
+            const showYear = year !== lastYear;
+            lastYear = year;
+            const d = parseISODate(e.date)!;
+            return (
+              <div key={e.date} className="print-break-avoid">
+                {showYear && <h2 className="font-display text-2xl text-accent/80 mb-3 mt-2">{year}</h2>}
+                <article className="grid grid-cols-[5rem_1fr] sm:grid-cols-[8rem_1fr] gap-3">
+                  <Link to={`/day/${e.date}`} className="text-right pt-0.5 group">
+                    <span className="block font-display text-base sm:text-lg leading-tight text-ink group-hover:text-accent">{fmtDay.format(d)}</span>
+                    <span className="block text-[11px] text-ink-soft capitalize">{weekdayName(d)}</span>
+                  </Link>
+                  <div className="border-l border-rule pl-4 space-y-1.5">
+                    {e.blocks.map((b, i) => (
+                      <BlockView key={b.blockId ?? i} block={b} highlight={highlight} />
+                    ))}
+                  </div>
+                </article>
+              </div>
+            );
+          })}
+        </div>
+        {data?.truncated && <p className="mt-6 text-xs text-ink-soft">Mostrati i primi 2000 giorni.</p>}
+      </div>
+    </PageShell>
+  );
+}

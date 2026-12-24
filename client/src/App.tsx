@@ -4,10 +4,10 @@ import { FullPageSpinner } from './components/FullPageSpinner';
 import { AuthPage } from './pages/AuthPage';
 import { DayPage } from './pages/DayPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { ComingSoonPage } from './pages/ComingSoonPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { LibraryYearPage } from './pages/LibraryYearPage';
 import { TodosPage } from './pages/TodosPage';
+import { DossierIndexPage, DossierPage } from './pages/DossierPage';
 import { SettingsProvider } from './settings/SettingsContext';
 import { flushPendingDrafts } from './hooks/usePageDoc';
 import { useEffect } from 'react';
@@ -63,7 +63,8 @@ const router = createBrowserRouter([
       { path: '/library', element: <LibraryPage /> },
       { path: '/library/:year', element: <LibraryYearPage /> },
       { path: '/todos', element: <TodosPage /> },
-      { path: '/dossier', element: <ComingSoonPage title="Dossier" phase={4} description="Il fascicolo cronologico di ogni #tag e @persona, su tutti gli anni." /> },
+      { path: '/dossier', element: <DossierIndexPage /> },
+      { path: '/dossier/:kind/:name', element: <DossierPage /> },
       { path: '*', element: <TodayRedirect /> },
     ],
   },
