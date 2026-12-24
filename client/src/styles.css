@@ -1,0 +1,148 @@
+@import "tailwindcss";
+
+/* Font self-hosted (nessuna richiesta esterna: compatibile offline/PWA) */
+@import "@fontsource/playfair-display/400.css";
+@import "@fontsource/playfair-display/600.css";
+@import "@fontsource/playfair-display/400-italic.css";
+@import "@fontsource/lora/400.css";
+@import "@fontsource/lora/400-italic.css";
+@import "@fontsource-variable/inter";
+
+/* ---------------------------------------------------------------
+   Design tokens — temi via data-theme (classic | minimal | dark).
+   La Fase 2 completerà switch e fogli (data-paper).
+   --------------------------------------------------------------- */
+:root,
+[data-theme="classic"] {
+  --paper: #faf6ee;
+  --frame: #ede8df;
+  --ink: #2b2a29;
+  --ink-soft: #6b655c;
+  --rule: #e2d9c8;
+  --accent: #7a283b;
+  --accent-ink: #ffffff;
+  --gold: #c9a46a;
+  --danger: #a3332d;
+  --font-display: "Playfair Display", "Lora", Georgia, serif;
+  --font-body: "Lora", Georgia, serif;
+  --font-ui: "Inter Variable", system-ui, -apple-system, sans-serif;
+}
+[data-theme="minimal"] {
+  --paper: #ffffff;
+  --frame: #f4f5f7;
+  --ink: #18181b;
+  --ink-soft: #71717a;
+  --rule: #e4e4e7;
+  --accent: #4f46e5;
+  --accent-ink: #ffffff;
+  --gold: #a1a1aa;
+  --font-display: "Inter Variable", system-ui, sans-serif;
+  --font-body: "Inter Variable", system-ui, sans-serif;
+}
+[data-theme="dark"] {
+  --paper: #1c1c1e;
+  --frame: #121214;
+  --ink: #e5e5e7;
+  --ink-soft: #9a9aa0;
+  --rule: #2e2e32;
+  --accent: #d47285;
+  --accent-ink: #121214;
+  --gold: #8a7350;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-frame: var(--frame);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-gold: var(--gold);
+  --color-danger: var(--danger);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-ui: var(--font-ui);
+}
+
+html,
+body,
+#root {
+  min-height: 100dvh;
+}
+body {
+  background: var(--frame);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+@layer components {
+/* Foglio "pagina" con ombra morbida e segnalibro a nastro */
+.sheet {
+  background: var(--paper);
+  border-radius: 14px;
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.04),
+    0 12px 32px -12px rgba(60, 40, 20, 0.25);
+  position: relative;
+}
+.ribbon {
+  position: absolute;
+  top: -6px;
+  right: 28px;
+  width: 18px;
+  height: 46px;
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+.editorial-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--accent);
+}
+.editorial-rule::before,
+.editorial-rule::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.field {
+  width: 100%;
+  border: 1px solid var(--rule);
+  background: transparent;
+  border-radius: 8px;
+  padding: 0.65rem 0.8rem;
+  font-size: 1rem; /* ≥16px: evita lo zoom automatico su iOS */
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.field:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 8px;
+  padding: 0.7rem 1rem;
+  font-weight: 600;
+  transition: filter 0.15s, opacity 0.15s;
+}
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-ghost {
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  color: var(--ink-soft);
+  transition: background 0.15s, color 0.15s;
+}
+.btn-ghost:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+}

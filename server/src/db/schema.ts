@@ -1,0 +1,249 @@
+/**
+ * Schema Drizzle: rispecchia la migrazione SQL scritta a mano in drizzle/0000_init.sql
+ * (che resta la fonte di verità per colonne generate, indici GIN/trgm ed estensioni).
+ * Le colonne generate (search_vector, ocr_vector) sono dichiarate come sola lettura.
+ */
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  customType,
+  date,
+  doublePrecision,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  foreignKey,
+} from 'drizzle-orm/pg-core';
+
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+
+// 1. Utenti & Inviti ---------------------------------------------------------
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  username: text('username').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role', { enum: ['admin', 'user'] }).notNull().default('user'),
+  createdAt: createdAt(),
+});
+
+export const inviteTokens = pgTable('invite_tokens', {
+  token: text('token').primaryKey(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  usedBy: uuid('used_by').references(() => users.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const userSessions = pgTable('user_sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  userAgent: text('user_agent').notNull().default(''),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+// 2. Impostazioni ------------------------------------------------------------
+export const userSettings = pgTable('user_settings', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  theme: text('theme', { enum: ['classic', 'minimal', 'dark'] }).notNull().default('classic'),
+  paperStyle: text('paper_style', { enum: ['lined', 'dotted', 'plain'] }).notNull().default('lined'),
+  showSaint: boolean('show_saint').notNull().default(true),
+  showQuote: boolean('show_quote').notNull().default(true),
+  showWeather: boolean('show_weather').notNull().default(true),
+  weatherCity: text('weather_city').default('Milano'),
+  weatherLat: doublePrecision('weather_lat').default(45.4642),
+  weatherLon: doublePrecision('weather_lon').default(9.19),
+  telegramBotToken: text('telegram_bot_token'),
+  telegramChatId: text('telegram_chat_id'),
+  updatedAt: updatedAt(),
+});
+
+// 3. Pagine giornaliere ------------------------------------------------------
+export const dailyPages = pgTable(
+  'daily_pages',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    pageDate: date('page_date').notNull(),
+    contentJson: jsonb('content_json').notNull().default({}),
+    contentText: text('content_text').notNull().default(''),
+    tags: text('tags').array().notNull().default(sql`'{}'`),
+    mentions: text('mentions').array().notNull().default(sql`'{}'`),
+    weatherCode: integer('weather_code'),
+    weatherTempMin: real('weather_temp_min'),
+    weatherTempMax: real('weather_temp_max'),
+    searchVector: tsvector('search_vector').generatedAlwaysAs(
+      sql`to_tsvector('italian', coalesce(content_text, ''))`,
+    ),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.pageDate] })],
+);
+
+// 4. Collegamenti tra date ---------------------------------------------------
+export const pageLinks = pgTable(
+  'page_links',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    sourceDate: date('source_date').notNull(),
+    targetDate: date('target_date').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.sourceDate, t.targetDate] }),
+    foreignKey({
+      columns: [t.userId, t.sourceDate],
+      foreignColumns: [dailyPages.userId, dailyPages.pageDate],
+    }).onDelete('cascade'),
+  ],
+);
+
+// 5. Attività ----------------------------------------------------------------
+export const dailyTasks = pgTable(
+  'daily_tasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    pageDate: date('page_date').notNull(),
+    title: text('title').notNull(),
+    isCompleted: boolean('is_completed').notNull().default(false),
+    position: integer('position').notNull().default(0),
+    sourceBlockId: text('source_block_id'),
+    rolledOverFrom: date('rolled_over_from'),
+    rolledOverTo: date('rolled_over_to'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique().on(t.userId, t.pageDate, t.sourceBlockId)],
+);
+
+// 6. Push & Promemoria -------------------------------------------------------
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  deviceLabel: text('device_label').default(''),
+  createdAt: createdAt(),
+});
+
+export const reminders = pgTable('reminders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  pageDate: date('page_date').notNull(),
+  sourceBlockId: text('source_block_id'),
+  taskId: uuid('task_id').references(() => dailyTasks.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  nextTriggerAt: timestamp('next_trigger_at', { withTimezone: true }).notNull(),
+  recurrenceType: text('recurrence_type', { enum: ['none', 'daily', 'weekly', 'monthly'] })
+    .notNull()
+    .default('none'),
+  totalOccurrences: integer('total_occurrences'),
+  sentOccurrences: integer('sent_occurrences').notNull().default(0),
+  endDate: date('end_date'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+// 7. Foto + OCR --------------------------------------------------------------
+export const dailyAttachments = pgTable(
+  'daily_attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    pageDate: date('page_date').notNull(),
+    filePath: text('file_path').notNull(),
+    thumbPath: text('thumb_path').notNull(),
+    caption: text('caption').default(''),
+    ocrText: text('ocr_text').notNull().default(''),
+    ocrStatus: text('ocr_status', { enum: ['pending', 'done', 'failed'] }).notNull().default('pending'),
+    hideInPrint: boolean('hide_in_print').notNull().default(false),
+    ocrVector: tsvector('ocr_vector').generatedAlwaysAs(
+      sql`to_tsvector('italian', coalesce(ocr_text, '') || ' ' || coalesce(caption, ''))`,
+    ),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.userId, t.pageDate],
+      foreignColumns: [dailyPages.userId, dailyPages.pageDate],
+    }).onDelete('cascade'),
+  ],
+);
+
+// 8. Schizzi -----------------------------------------------------------------
+export const dailySketches = pgTable(
+  'daily_sketches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    pageDate: date('page_date').notNull(),
+    strokesJson: jsonb('strokes_json').notNull().default([]),
+    svgPreview: text('svg_preview').notNull().default(''),
+    hideInPrint: boolean('hide_in_print').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.userId, t.pageDate],
+      foreignColumns: [dailyPages.userId, dailyPages.pageDate],
+    }).onDelete('cascade'),
+  ],
+);
+
+// 9. Calendari .ics ----------------------------------------------------------
+export const calendarFeeds = pgTable('calendar_feeds', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  icalUrl: text('ical_url').notNull(),
+  color: text('color').notNull().default('#7A283B'),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+});
+
+export const calendarEvents = pgTable(
+  'calendar_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    feedId: uuid('feed_id').notNull().references(() => calendarFeeds.id, { onDelete: 'cascade' }),
+    externalUid: text('external_uid').notNull(),
+    summary: text('summary').notNull(),
+    startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+    endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+    isAllDay: boolean('is_all_day').notNull().default(false),
+  },
+  (t) => [unique().on(t.feedId, t.externalUid, t.startAt)],
+);
+
+// 10. Tabelle statiche condivise --------------------------------------------
+export const santiDelGiorno = pgTable(
+  'santi_del_giorno',
+  {
+    month: integer('month').notNull(),
+    day: integer('day').notNull(),
+    saintName: text('saint_name').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.month, t.day] })],
+);
+
+export const frasiDelGiorno = pgTable(
+  'frasi_del_giorno',
+  {
+    month: integer('month').notNull(),
+    day: integer('day').notNull(),
+    quote: text('quote').notNull(),
+    author: text('author').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.month, t.day] })],
+);

@@ -1,0 +1,20 @@
+services:
+  agenda:
+    build: .
+    image: agenda-quotidiana:latest
+    container_name: agenda-quotidiana
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      UPLOADS_DIR: /app/uploads
+    # Esposto solo in locale: il traffico pubblico passa da Nginx (:5443, TLS Let's Encrypt).
+    ports:
+      - "127.0.0.1:3000:3000"
+    # PostgreSQL 18 gira sull'host Ubuntu: raggiungibile come host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Bind-mount esplicito: lo script cron di backup dell'host lo include insieme al pg_dump.
+    # Creare la cartella sull'host con: sudo mkdir -p /srv/agenda/uploads && sudo chown 1000:1000 /srv/agenda/uploads
+    volumes:
+      - /srv/agenda/uploads:/app/uploads

@@ -1,0 +1,56 @@
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { FullPageSpinner } from './components/FullPageSpinner';
+import { AuthPage } from './pages/AuthPage';
+import { DayPage } from './pages/DayPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { todayISO } from './lib/dates';
+
+function RequireAuth() {
+  const { user, loading, needsSetup } = useAuth();
+  const location = useLocation();
+  if (loading) return <FullPageSpinner />;
+  if (!user) return <Navigate to={needsSetup ? '/setup' : '/login'} replace state={{ from: location.pathname }} />;
+  return <Outlet />;
+}
+
+function PublicOnly({ mode }: { mode: 'login' | 'setup' | 'register' }) {
+  const { user, loading, needsSetup } = useAuth();
+  const location = useLocation();
+  if (loading) return <FullPageSpinner />;
+  if (user) {
+    const from = (location.state as { from?: string } | null)?.from;
+    return <Navigate to={from && from.startsWith('/') ? from : `/day/${todayISO()}`} replace />;
+  }
+  if (needsSetup && mode !== 'setup') return <Navigate to="/setup" replace />;
+  if (!needsSetup && mode === 'setup') return <Navigate to="/login" replace />;
+  return <AuthPage mode={mode} />;
+}
+
+/** "/" apre sempre la pagina di Oggi, calcolata al momento della navigazione. */
+function TodayRedirect() {
+  return <Navigate to={`/day/${todayISO()}`} replace />;
+}
+
+const router = createBrowserRouter([
+  { path: '/login', element: <PublicOnly mode="login" /> },
+  { path: '/setup', element: <PublicOnly mode="setup" /> },
+  { path: '/register', element: <PublicOnly mode="register" /> },
+  {
+    element: <RequireAuth />,
+    children: [
+      { path: '/', element: <TodayRedirect /> },
+      { path: '/day/:date', element: <DayPage /> },
+      { path: '/settings', element: <SettingsPage /> },
+      { path: '*', element: <TodayRedirect /> },
+    ],
+  },
+]);
+
+export function App() {
+  return (
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  );
+}
