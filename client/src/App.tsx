@@ -9,6 +9,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { addDays, todayISO } from './lib/dates';
 import { SearchModal, useSearchShortcut } from './components/SearchModal';
 import { UpdatePrompt } from './components/UpdatePrompt';
+import { PrintDialog, usePrintShortcut } from './components/PrintDialog';
 import { drafts } from './lib/drafts';
 
 // La pagina del giorno è nel bundle iniziale (si apre in meno di un secondo); il resto si carica al bisogno.
@@ -18,6 +19,8 @@ const LibraryYearPage = lazy(() => import('./pages/LibraryYearPage').then((m) =>
 const TodosPage = lazy(() => import('./pages/TodosPage').then((m) => ({ default: m.TodosPage })));
 const DossierIndexPage = lazy(() => import('./pages/DossierPage').then((m) => ({ default: m.DossierIndexPage })));
 const DossierPage = lazy(() => import('./pages/DossierPage').then((m) => ({ default: m.DossierPage })));
+const PrintDaysPage = lazy(() => import('./pages/PrintPage').then((m) => ({ default: m.PrintDaysPage })));
+const PrintDossierPage = lazy(() => import('./pages/PrintPage').then((m) => ({ default: m.PrintDossierPage })));
 
 function RequireAuth() {
   const { user, loading, needsSetup } = useAuth();
@@ -33,6 +36,7 @@ function RequireAuth() {
  */
 function PendingDraftsSync({ userId }: { userId: string }) {
   useSearchShortcut();
+  usePrintShortcut();
   useEffect(() => {
     const sync = async () => {
       await flushPendingDrafts();
@@ -56,6 +60,7 @@ function PendingDraftsSync({ userId }: { userId: string }) {
         <Outlet />
       </Suspense>
       <SearchModal />
+      <PrintDialog />
     </>
   );
 }
@@ -93,6 +98,8 @@ const router = createBrowserRouter([
       { path: '/todos', element: <TodosPage /> },
       { path: '/dossier', element: <DossierIndexPage /> },
       { path: '/dossier/:kind/:name', element: <DossierPage /> },
+      { path: '/print', element: <PrintDaysPage /> },
+      { path: '/print/dossier/:kind/:name', element: <PrintDossierPage /> },
       { path: '*', element: <TodayRedirect /> },
     ],
   },

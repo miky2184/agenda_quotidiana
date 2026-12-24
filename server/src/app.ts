@@ -19,6 +19,7 @@ import { pushRoutes } from './routes/push.js';
 import { taskRoutes } from './routes/tasks.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { libraryRoutes } from './routes/library.js';
+import { printRoutes } from './routes/print.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -49,6 +50,7 @@ export async function buildApp() {
   await app.register(taskRoutes);
   await app.register(calendarRoutes);
   await app.register(libraryRoutes);
+  await app.register(printRoutes);
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');

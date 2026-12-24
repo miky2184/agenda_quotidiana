@@ -4,6 +4,7 @@ import { db } from '../db/client.js';
 import { dailyPages, pageLinks } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
+import { isNoPrint } from '../lib/noprint.js';
 import { extractMatches, MENTION_RE, normalizeToken, TAG_RE, textBlocks, type PMNode } from '../lib/extract.js';
 
 const MAX_DOSSIER_PAGES = 2000;
@@ -34,7 +35,9 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Fascicolo cronologico: solo i paragrafi che citano il #tag o la @persona, su tutti gli anni. */
-  app.get<{ Params: { kind: string; name: string } }>('/api/dossier/:kind/:name', { preHandler: requireAuth }, async (req, reply) => {
+  app.get<{ Params: { kind: string; name: string }; Querystring: { print?: string } }>('/api/dossier/:kind/:name', { preHandler: requireAuth }, async (req, reply) => {
+    // ?print=1 → versione per la stampa: senza i paragrafi #noprint / #privato.
+    const forPrint = req.query.print === '1';
     const kind = req.params.kind === 'tag' ? 'tag' : req.params.kind === 'mention' ? 'mention' : null;
     const name = normalizeToken(req.params.name.slice(0, 100));
     if (!kind || !name) return reply.code(400).send({ error: 'Richiesta non valida' });
@@ -50,7 +53,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
       .map((r) => ({
         date: r.date,
         blocks: textBlocks(r.contentJson as PMNode)
-          .filter((b) => extractMatches(b.text, re).includes(name))
+          .filter((b) => extractMatches(b.text, re).includes(name) && !(forPrint && isNoPrint(b.text)))
           .map(({ blockId, node, checked }) => ({ blockId, node, checked })),
       }))
       .filter((e) => e.blocks.length);

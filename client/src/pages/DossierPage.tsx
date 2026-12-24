@@ -6,6 +6,7 @@ import { BlockView } from '../components/BlockView';
 import { useCachedApi } from '../lib/cache';
 import type { PageQuote } from '../lib/types';
 import { normalizeToken } from '../lib/tags';
+import { printStore } from '../lib/printStore';
 import { parseISODate, weekdayName } from '../lib/dates';
 
 interface IndexItem {
@@ -118,7 +119,7 @@ export function DossierPage() {
           <button className="btn-ghost text-sm flex items-center gap-1.5 -ml-2" onClick={toggleOrder}>
             <ArrowDownUp size={15} /> {newestFirst ? 'Dal più recente' : 'Dal più vecchio'}
           </button>
-          <button className="btn-ghost text-sm flex items-center gap-1.5" onClick={() => window.print()} disabled={!data?.entries.length}>
+          <button className="btn-ghost text-sm flex items-center gap-1.5" onClick={() => printStore.open({ scope: 'dossier', dossier: { kind: kind as 'tag' | 'mention', name: normalizeToken(name) } })} disabled={!data?.entries.length}>
             <Printer size={15} /> Stampa Dossier
           </button>
         </div>

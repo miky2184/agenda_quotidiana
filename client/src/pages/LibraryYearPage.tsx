@@ -1,4 +1,6 @@
 import { Link, Navigate, useParams } from 'react-router';
+import { Printer } from 'lucide-react';
+import { printStore } from '../lib/printStore';
 import { PageShell } from '../components/PageShell';
 import { Cover } from './LibraryPage';
 import { useCachedApi } from '../lib/cache';
@@ -17,7 +19,19 @@ export function LibraryYearPage() {
   const today = todayISO();
 
   return (
-    <PageShell title={`Volume ${year}`} back="/library" wide>
+    <PageShell
+      title={`Volume ${year}`}
+      back="/library"
+      wide
+      actions={
+        <button
+          className="btn-ghost text-sm flex items-center gap-1.5"
+          onClick={() => printStore.open({ scope: 'custom', from: `${year}-01-01`, to: `${year}-12-31` })}
+        >
+          <Printer size={16} /> <span className="hidden sm:inline">Stampa volume</span>
+        </button>
+      }
+    >
       <div className="flex items-center gap-5 mb-6">
         <div className="w-20 shrink-0"><Cover year={year} small /></div>
         <div>

@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CheckSquare, Square } from 'lucide-react';
+import { PrinterOffIcon } from './PrinterOffIcon';
+import { isNoPrint, nodeText } from '../lib/noprint';
 import type { PMNode, QuotedBlock } from '../lib/types';
 import { normalizeToken } from '../lib/tags';
 import { parseISODate } from '../lib/dates';
@@ -49,7 +51,7 @@ function linkify(text: string, highlight?: string): ReactNode[] {
   return out;
 }
 
-function Inline({ node, highlight }: { node: PMNode; highlight?: string }) {
+export function Inline({ node, highlight }: { node: PMNode; highlight?: string }) {
   if (node.type === 'hardBreak') return <br />;
   if (node.type !== 'text') return null;
   let el: ReactNode = linkify(node.text ?? '', highlight);
@@ -90,7 +92,12 @@ export function BlockView({ block, highlight }: { block: QuotedBlock; highlight?
     <div className="quoted-block flex items-start gap-2">
       {block.checked !== undefined &&
         (block.checked ? <CheckSquare size={15} className="mt-[5px] shrink-0 text-accent" aria-label="Completata" /> : <Square size={15} className="mt-[5px] shrink-0 text-ink-soft" aria-label="Da fare" />)}
-      <p className={`min-w-0 break-words ${block.checked ? 'line-through text-ink-soft' : ''}`}>{body}</p>
+      <p className={`min-w-0 break-words ${block.checked ? 'line-through text-ink-soft' : ''}`}>
+        {body}
+        {isNoPrint(nodeText(node)) && (
+          <PrinterOffIcon className="no-print inline ml-1.5 -mt-0.5 text-ink-soft opacity-75" label="Paragrafo privato: non viene stampato" />
+        )}
+      </p>
     </div>
   );
 }

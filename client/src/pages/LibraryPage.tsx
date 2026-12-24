@@ -1,4 +1,6 @@
 import { Link } from 'react-router';
+import { Printer } from 'lucide-react';
+import { printStore } from '../lib/printStore';
 import { PageShell } from '../components/PageShell';
 import { useCachedApi } from '../lib/cache';
 
@@ -19,7 +21,15 @@ export function LibraryPage() {
   const volumes = data?.volumes;
 
   return (
-    <PageShell title="Libreria" wide>
+    <PageShell
+      title="Libreria"
+      wide
+      actions={
+        <button className="btn-ghost text-sm flex items-center gap-1.5" onClick={() => printStore.open()}>
+          <Printer size={16} /> <span className="hidden sm:inline">Stampa</span>
+        </button>
+      }
+    >
       {error && <p className="text-danger text-sm">{error}</p>}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-10 pt-4">
         {volumes?.map((v) => (
