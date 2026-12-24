@@ -1,0 +1,79 @@
+# Agenda Quotidiana Digitale
+
+PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
+Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
+
+**Stato: Fase 1 completata.** Include lo scheletro del monorepo, il database, l'autenticazione multi-utente su invito e il deploy Docker/Nginx.
+
+## Struttura
+
+```
+client/   React 19 + TypeScript + Vite + Tailwind v4 (SPA, temi via CSS custom properties)
+server/   Node 22 + Fastify 5 + Drizzle ORM + PostgreSQL
+  drizzle/        migrazioni SQL (0000_init.sql = tabelle 1–10 del PRD + user_sessions)
+  src/db/seed/    366 santi del giorno + 366 frasi del giorno (incluso 29 febbraio)
+deploy/   nginx.conf.example per https://miky2184.duckdns.org:5443
+design/   asset grafici originali (icona, kit copertine, logo)
+```
+
+## Sviluppo locale
+
+Requisiti: Node ≥ 22, un PostgreSQL raggiungibile (≥ 16; in produzione 18).
+
+```bash
+cp .env.example .env          # poi imposta DATABASE_URL e COOKIE_SECURE=false
+npm install
+npm run dev:server            # Fastify su :3000 (applica le migrazioni e il seed all'avvio)
+npm run dev:client            # Vite su :5173, con proxy /api → :3000
+```
+
+Apri http://localhost:5173. Al primo avvio, quando la tabella `users` è vuota, compare **Crea il primo account**: quell'account diventa `admin`.
+
+Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm run db:seed`.
+
+## Autenticazione
+
+- Il **primo utente** si registra liberamente e riceve il ruolo `admin`. Una registrazione serializzata con advisory lock impedisce che si creino due admin.
+- Gli **utenti successivi** si registrano solo con uno di questi due codici:
+  - `INVITE_CODE` definito in `.env`, condiviso e riutilizzabile;
+  - un **token monouso** generato dall'admin in *Impostazioni → Famiglia & inviti*. Il link copiato ha la forma `/register?invite=…`.
+- La **sessione** è un cookie `agenda_session` `HttpOnly`, `Secure` e `SameSite=Lax`, con durata 30 giorni. Nel DB si salva solo l'hash SHA-256 del token, quindi il logout revoca davvero la sessione.
+- Il **rate-limit** di `/api/auth/login` è di 5 tentativi ogni 15 minuti per IP, ricavato da `X-Forwarded-For` dietro Nginx. La registrazione è limitata a 10 tentativi all'ora.
+- Le **password** sono protette con `scrypt` nativo di Node, senza dipendenze native da compilare.
+
+### API (Fase 1)
+
+| Metodo | Percorso | Note |
+|---|---|---|
+| GET | `/api/health` | verifica anche il DB |
+| GET | `/api/auth/status` | `{ needsSetup }` |
+| POST | `/api/auth/register` | `{ username, displayName, password, inviteCode? }` |
+| POST | `/api/auth/login` | rate-limited |
+| POST | `/api/auth/logout` | |
+| GET | `/api/auth/me` | |
+| GET/POST/DELETE | `/api/invites[/:token]` | solo admin |
+| GET | `/api/users` | solo admin (anagrafica, mai contenuti) |
+| GET | `/api/daily-context/:date` | santo e frase del giorno |
+
+## Deploy (host Ubuntu)
+
+1. **Database** sul PostgreSQL 18 dell'host:
+   ```sql
+   CREATE ROLE agenda LOGIN PASSWORD '…';
+   CREATE DATABASE agenda OWNER agenda;
+   \c agenda
+   CREATE EXTENSION IF NOT EXISTS pg_trgm;
+   CREATE EXTENSION IF NOT EXISTS pgcrypto;
+   ```
+   Crea le estensioni come superuser, perché un utente non privilegiato potrebbe non poterlo fare. Poi consenti l'accesso dalla rete Docker:
+   - in `postgresql.conf`: `listen_addresses = 'localhost,172.17.0.1'`;
+   - in `pg_hba.conf`: `host agenda agenda 172.16.0.0/12 scram-sha-256`.
+2. **Cartella upload**, inclusa nello script di backup:
+   ```bash
+   sudo mkdir -p /srv/agenda/uploads && sudo chown 1000:1000 /srv/agenda/uploads
+   ```
+3. **Configurazione**: `cp .env.example .env`, poi imposta `DATABASE_URL=postgres://agenda:…@host.docker.internal:5432/agenda` e, se vuoi, `INVITE_CODE`.
+4. **Avvio**: `docker compose up -d --build`. Il container ascolta solo su `127.0.0.1:3000` e all'avvio applica migrazioni e seed.
+5. **Nginx**: copia `deploy/nginx.conf.example`, poi esegui `sudo nginx -t && sudo systemctl reload nginx`.
+
+Per il backup bastano `pg_dump agenda` e `/srv/agenda/uploads`.

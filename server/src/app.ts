@@ -1,0 +1,61 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { config } from './config.js';
+import { sql } from './db/client.js';
+import { registerAuth } from './auth/plugin.js';
+import { authRoutes } from './routes/auth.js';
+import { inviteRoutes } from './routes/invites.js';
+import { dailyContextRoutes } from './routes/daily-context.js';
+
+export async function buildApp() {
+  const app = Fastify({
+    // Dietro Nginx: rispetta X-Forwarded-For / X-Forwarded-Proto (rate-limit per IP reale).
+    trustProxy: true,
+    bodyLimit: 25 * 1024 * 1024,
+    logger: { level: process.env.LOG_LEVEL ?? 'info' },
+  });
+
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+  registerAuth(app);
+
+  app.get('/api/health', async () => {
+    await sql`select 1`;
+    return { ok: true };
+  });
+
+  await app.register(authRoutes);
+  await app.register(inviteRoutes);
+  await app.register(dailyContextRoutes);
+
+  // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
+  const indexHtml = path.join(config.clientDist, 'index.html');
+  if (fs.existsSync(indexHtml)) {
+    await app.register(fastifyStatic, {
+      root: config.clientDist,
+      setHeaders(res, filePath) {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.header('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+          res.header('Cache-Control', 'no-cache');
+        }
+      },
+    });
+    app.setNotFoundHandler((req, reply) => {
+      const pathname = req.url.split('?')[0] ?? '';
+      // API, metodi diversi da GET e file statici mancanti (es. /assets/x.js) → 404 vero, mai index.html.
+      if (pathname.startsWith('/api/') || req.method !== 'GET' || /\.[a-z0-9]+$/i.test(pathname)) {
+        return reply.code(404).send({ error: 'Not found' });
+      }
+      return reply.header('Cache-Control', 'no-cache').sendFile('index.html');
+    });
+  } else {
+    app.log.warn(`Build del client non trovata in ${config.clientDist}: servo solo le API`);
+  }
+
+  return app;
+}
