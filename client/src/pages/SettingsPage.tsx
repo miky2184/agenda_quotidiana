@@ -5,6 +5,8 @@ import { useAuth } from '../auth/AuthContext';
 import { useSettings, type PaperStyle, type Theme } from '../settings/SettingsContext';
 import { api, type User } from '../lib/api';
 import { todayISO } from '../lib/dates';
+import { WeatherPanel } from '../settings/WeatherPanel';
+import { CalendarPanel } from '../settings/CalendarPanel';
 
 interface Invite {
   token: string;
@@ -34,6 +36,8 @@ export function SettingsPage() {
           <button onClick={logout} className="mt-4 btn-ghost -ml-2 flex items-center gap-2 text-sm"><LogOut size={16} /> Esci</button>
         </section>
         <AppearancePanel />
+        <WeatherPanel />
+        <CalendarPanel />
         {user?.role === 'admin' && <InvitePanel />}
       </main>
     </div>

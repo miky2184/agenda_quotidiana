@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { userSettings } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
+import { todayInTz } from '../lib/tz.js';
+import { resetWeather } from '../services/weather.js';
 
 /** Campi esposti al client (i token Telegram non escono mai in chiaro). */
 const publicColumns = {
@@ -25,9 +27,13 @@ const patchSchema = z
     showSaint: z.boolean(),
     showQuote: z.boolean(),
     showWeather: z.boolean(),
+    weatherCity: z.string().trim().min(1).max(100),
+    weatherLat: z.number().min(-90).max(90),
+    weatherLon: z.number().min(-180).max(180),
   })
   .partial()
-  .strict();
+  .strict()
+  .refine((s) => (s.weatherLat === undefined) === (s.weatherLon === undefined), 'Latitudine e longitudine vanno insieme');
 
 export async function settingsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/settings', { preHandler: requireAuth }, async (req) => {
@@ -48,6 +54,7 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
       .set({ ...parsed.data, updatedAt: sql`now()` })
       .where(eq(userSettings.userId, userId))
       .returning(publicColumns);
+    if (parsed.data.weatherLat !== undefined) await resetWeather(userId, todayInTz());
     return { settings };
   });
 }
