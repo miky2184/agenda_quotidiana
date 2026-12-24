@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { CalendarDays, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, Search, Settings } from 'lucide-react';
-import { useSyncState } from '../lib/syncStatus';
+import { useOnline, useSyncState } from '../lib/syncStatus';
+import { searchStore } from '../lib/searchStore';
 import { MonthCalendar } from './MonthCalendar';
 import { Popover } from './Popover';
 
@@ -11,8 +12,12 @@ const SYNC_LABEL = {
   error: { cls: 'bg-red-500', text: 'Non sincronizzato: le modifiche sono salvate sul dispositivo e verranno inviate appena possibile' },
 } as const;
 
+const OFFLINE = { cls: 'bg-ink-soft/50 ring-2 ring-ink-soft/20', text: 'Offline: puoi continuare a scrivere, le modifiche restano sul dispositivo' };
+
 export function SyncDot() {
-  const s = SYNC_LABEL[useSyncState()];
+  const state = useSyncState();
+  const online = useOnline();
+  const s = !online && state !== 'error' ? OFFLINE : SYNC_LABEL[state];
   return (
     <span className="grid place-items-center h-9 w-7" title={s.text} role="status" aria-label={s.text}>
       <span className={`h-2.5 w-2.5 rounded-full ${s.cls}`} />
@@ -32,10 +37,9 @@ const NAV: NavItem[] = [
   { to: '/todos', label: 'To-Do & Promemoria', icon: <ListTodo size={19} /> },
   { to: '/dossier', label: 'Dossier', icon: <FolderOpen size={19} /> },
 ];
-const LATER: NavItem[] = [
-  { label: 'Ricerca (⌘K)', icon: <Search size={19} />, phase: 5 },
-  { label: 'Stampa', icon: <Printer size={19} />, phase: 7 },
-];
+const LATER: NavItem[] = [{ label: 'Stampa', icon: <Printer size={19} />, phase: 7 }];
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const SEARCH_LABEL = `Ricerca (${isMac ? '⌘' : 'Ctrl+'}K)`;
 
 /**
  * Header compatto. Sinistra: navigazione giorni (passata da DayPage).
@@ -65,6 +69,9 @@ export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
             <Link key={n.to} to={n.to!} className="btn-ghost" title={n.label} aria-label={n.label}>{n.icon}</Link>
           ))}
           {calendar}
+          <button className="btn-ghost" onClick={() => searchStore.open()} title={SEARCH_LABEL} aria-label={SEARCH_LABEL}>
+            <Search size={19} />
+          </button>
           {LATER.map((n) => (
             <button key={n.label} className="btn-ghost opacity-40 cursor-not-allowed" title={`${n.label} — in arrivo (Fase ${n.phase})`} aria-label={n.label} aria-disabled>
               {n.icon}
@@ -73,6 +80,7 @@ export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
         </div>
         {/* iPhone: calendario + menu */}
         <div className="flex sm:hidden items-center">
+          <button className="btn-ghost" onClick={() => searchStore.open()} aria-label="Ricerca"><Search size={19} /></button>
           {calendar}
           <Popover
             trigger={({ toggle }) => (

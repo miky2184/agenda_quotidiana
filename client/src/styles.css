@@ -337,3 +337,18 @@ a.tag-chip, a.mention-chip { text-decoration: none; }
   .sheet { box-shadow: none !important; border: none !important; background: transparent !important; }
   .print-break-avoid { break-inside: avoid; }
 }
+
+/* Ricerca */
+.search-snippet mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); border-radius: 3px; padding: 0 1px; }
+kbd { font-family: var(--font-ui); font-size: 0.68rem; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.3rem; }
+
+/* Avviso nuova versione */
+.update-toast {
+  position: fixed; z-index: 80; left: 50%; transform: translateX(-50%);
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 0.75rem;
+  background: var(--ink); color: var(--paper);
+  font-family: var(--font-ui); font-size: 0.85rem;
+  padding: 0.55rem 0.6rem 0.55rem 1rem; border-radius: 999px;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+}

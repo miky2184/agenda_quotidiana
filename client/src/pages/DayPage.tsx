@@ -13,6 +13,7 @@ import { usePageDoc } from '../hooks/usePageDoc';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 import type { DailyContext, PageMemory, Task } from '../lib/types';
+import { useCachedApi } from '../lib/cache';
 import { addDays, dayOfYear, isoWeek, monthName, parseISODate, todayISO, weekdayName } from '../lib/dates';
 
 function useMedia(query: string): boolean {
@@ -38,8 +39,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   const { user } = useAuth();
   const [tasks, setTasksState] = useState<Task[] | null>(null);
   const setTasks = useCallback((fn: (t: Task[]) => Task[]) => setTasksState((t) => fn(t ?? [])), []);
-  const { initial, loadError, onChange } = usePageDoc(user!.id, date, setTasksState);
-  const [ctx, setCtx] = useState<DailyContext | null>(null);
+  const { initial, version, loadError, onChange } = usePageDoc(user!.id, date, setTasksState);
   const [editor, setEditor] = useState<Editor | null>(null);
 
   // Badge #todo negli appunti ↔ checklist: lo stato delle attività decora il testo.
@@ -88,16 +88,9 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   const isToday = date === todayISO();
   const go = (iso: string) => navigate(`/day/${iso}`);
 
-  const [memory, setMemory] = useState<PageMemory | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    api<DailyContext>(`/api/daily-context/${date}`).then((c) => alive && setCtx(c)).catch(() => {});
-    api<PageMemory>(`/api/pages/${date}/memory`).then((m) => alive && setMemory(m)).catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [date]);
+  // Contesto del giorno e memoria: cache locale subito, poi rete (offline resta l'ultima copia).
+  const { data: ctx } = useCachedApi<DailyContext>(`/api/daily-context/${date}`);
+  const { data: memory } = useCachedApi<PageMemory>(`/api/pages/${date}/memory`);
 
   // Swipe orizzontale per sfogliare i giorni (disattivo mentre si scrive o si seleziona testo).
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -218,7 +211,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
               {loadError ? (
                 <p className="text-danger text-sm py-8">Impossibile caricare la pagina: {loadError}</p>
               ) : initial ? (
-                <AgendaEditor content={initial} onChange={onChange} onReady={setEditor} onFocusChange={setFocused} />
+                <AgendaEditor key={version} content={initial} onChange={onChange} onReady={setEditor} onFocusChange={setFocused} />
               ) : (
                 <div className="space-y-3 py-2" aria-label="Caricamento">
                   <div className="h-4 w-2/3 rounded bg-rule/70 animate-pulse" />

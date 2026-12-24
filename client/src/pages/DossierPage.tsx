@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { ArrowDownUp, AtSign, FolderOpen, Hash, Printer, Search } from 'lucide-react';
 import { PageShell } from '../components/PageShell';
 import { BlockView } from '../components/BlockView';
-import { api } from '../lib/api';
+import { useCachedApi } from '../lib/cache';
 import type { PageQuote } from '../lib/types';
 import { normalizeToken } from '../lib/tags';
 import { parseISODate, weekdayName } from '../lib/dates';
@@ -20,12 +20,8 @@ const full = (iso: string) => fmtFull.format(parseISODate(iso)!);
 
 /** Indice del Dossier: tutti i #tag e le @persone, filtrabili. */
 export function DossierIndexPage() {
-  const [data, setData] = useState<{ tags: IndexItem[]; mentions: IndexItem[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, error } = useCachedApi<{ tags: IndexItem[]; mentions: IndexItem[] }>('/api/dossier');
   const [q, setQ] = useState('');
-  useEffect(() => {
-    api<{ tags: IndexItem[]; mentions: IndexItem[] }>('/api/dossier').then(setData).catch((e) => setError((e as Error).message));
-  }, []);
 
   const term = normalizeToken(q.replace(/^[#@]/, ''));
   const filter = (list: IndexItem[]) => list.filter((i) => i.name.includes(term) && i.name !== 'todo');
@@ -83,19 +79,11 @@ function IndexColumn({ title, icon, kind, items }: { title: string; icon: React.
 /** Fascicolo cronologico di un #tag o di una @persona: solo i paragrafi pertinenti. */
 export function DossierPage() {
   const { kind = '', name = '' } = useParams();
-  const [data, setData] = useState<{ entries: PageQuote[]; truncated: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem('agenda:dossier-order') === 'desc');
   const valid = kind === 'tag' || kind === 'mention';
-
-  useEffect(() => {
-    if (!valid) return;
-    setData(null);
-    setError(null);
-    api<{ entries: PageQuote[]; truncated: boolean }>(`/api/dossier/${kind}/${encodeURIComponent(name)}`)
-      .then(setData)
-      .catch((e) => setError((e as Error).message));
-  }, [kind, name, valid]);
+  const { data, error } = useCachedApi<{ entries: PageQuote[]; truncated: boolean }>(
+    valid ? `/api/dossier/${kind}/${encodeURIComponent(normalizeToken(name))}` : null,
+  );
+  const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem('agenda:dossier-order') === 'desc');
 
   const entries = useMemo(() => (data ? (newestFirst ? [...data.entries].reverse() : data.entries) : []), [data, newestFirst]);
   if (!valid) return <Navigate to="/dossier" replace />;

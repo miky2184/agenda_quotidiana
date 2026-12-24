@@ -3,11 +3,12 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 4 completata.**
+**Stato: Fase 5 completata.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
 - Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
 - Fase 4: Dossier `/dossier` con l'indice di tutti i `#tag` e le `@persone` e il fascicolo cronologico dei soli paragrafi pertinenti, su tutti gli anni (con stampa); collegamenti `[[YYYY-MM-DD]]` con autocomplete digitando `[[` e footer *Citata il…* sulla data citata; box *In questo giorno* con gli appunti dello stesso giorno degli anni passati. Toccando un chip nell'editor appare una pillola per aprire il Dossier o la data; con Cmd/Ctrl+click si apre subito.
+- Fase 5: PWA installabile (`vite-plugin-pwa`, guscio dell'app in precache, aggiornamento su conferma); offline-first con Dexie (`agenda_db_<user_id>`): pagine, coda di sincronizzazione e ultime letture sul dispositivo, cancellate al logout; ricerca `Cmd/Ctrl+K` su tutti gli anni con FTS italiano + `pg_trgm` (prefissi, refusi, filtri `#tag`/`@persona`) su appunti e attività; route secondarie caricate su richiesta.
 
 ## Struttura
 
@@ -75,12 +76,22 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET | `/api/dossier` | indice dei `#tag` e delle `@persone` (giorni, ultima citazione) |
 | GET | `/api/dossier/:kind/:name` | fascicolo: `kind` = `tag` o `mention`, solo i paragrafi che li citano |
 | GET | `/api/pages/:date/memory` | backlink `[[data]]` (*Citata il…*) e *In questo giorno* |
+| GET | `/api/search?q=` | ricerca: parole (prefissi e refusi) + filtri `#tag` / `@persona` nella stessa query |
 
 ### Variabili opzionali (Fase 3)
 
 - `APP_TIMEZONE` (default `Europe/Rome`): fuso usato per "oggi", per il meteo e per gli eventi di tutto il giorno.
 - `ALLOW_PRIVATE_URLS=true`: permette feed `.ics` su indirizzi privati o `localhost`. Per default sono bloccati, contro gli abusi di tipo SSRF; serve solo per i test.
 - Il server deve poter uscire verso `api.open-meteo.com`, `geocoding-api.open-meteo.com` e gli host dei calendari.
+
+## PWA e offline
+
+- **Installazione**: su iPhone/iPad, Safari → *Condividi* → *Aggiungi alla schermata Home*; su desktop, l'icona di installazione nella barra degli indirizzi (Chrome/Edge).
+- **Offline**: l'app si apre anche senza rete. Le pagine già viste (e i giorni attorno a oggi, precaricati) si leggono dal dispositivo. Si può scrivere su qualunque giorno: le modifiche finiscono nella coda locale e partono da sole al ritorno della connessione o del server; finché restano lì il pallino è rosso, e grigio quando il dispositivo è offline senza nulla in sospeso.
+- **Conflitti**: vince l'ultima versione inviata. Se una pagina viene cambiata da un altro dispositivo e qui non si è ancora scritto nulla, all'apertura si mostra subito la versione nuova.
+- **Ricerca, Dossier e attività** richiedono la rete per i dati aggiornati; offline mostrano l'ultima copia salvata, se esiste.
+- **Aggiornamenti**: dopo un nuovo deploy compare *Nuova versione disponibile · Aggiorna*. La pagina non si ricarica mai da sola mentre si scrive.
+- **Logout**: elimina il database locale e ogni contenuto dell'utente dal dispositivo.
 
 ## Deploy (host Ubuntu)
 

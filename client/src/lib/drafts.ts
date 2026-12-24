@@ -1,47 +1,37 @@
 import type { JSONContent } from '@tiptap/react';
+import { localDb, type OutboxEntry } from './local';
 
 /**
- * Bozze locali per utente (localStorage): ogni battuta è subito al sicuro sul dispositivo,
- * anche offline o se la scheda si chiude. Ponte verso il layer Dexie/IndexedDB della Fase 5.
+ * Coda di sincronizzazione delle pagine (IndexedDB via Dexie, per utente):
+ * ogni battuta è subito al sicuro sul dispositivo, anche offline o se la scheda si chiude.
  */
-export interface Draft {
-  json: JSONContent;
-  ts: number;
-}
-
-const prefix = (userId: string) => `agenda:${userId}:draft:`;
+export type Draft = OutboxEntry;
 
 export const drafts = {
-  get(userId: string, date: string): Draft | null {
-    try {
-      const raw = localStorage.getItem(prefix(userId) + date);
-      return raw ? (JSON.parse(raw) as Draft) : null;
-    } catch {
-      return null;
-    }
+  async get(date: string): Promise<Draft | null> {
+    return (await localDb()?.outbox.get(date).catch(() => undefined)) ?? null;
   },
-  set(userId: string, date: string, json: JSONContent): void {
-    try {
-      localStorage.setItem(prefix(userId) + date, JSON.stringify({ json, ts: Date.now() } satisfies Draft));
-    } catch {
-      /* quota piena: resta il salvataggio remoto */
-    }
+  /** Scrive la bozza e restituisce il timestamp usato (per la rimozione condizionata). */
+  set(date: string, json: JSONContent): Draft {
+    const d = { date, json, ts: Date.now() };
+    void localDb()?.outbox.put(d).catch(() => {});
+    return d;
   },
   /** Rimuove la bozza solo se non è stata sovrascritta nel frattempo. */
-  clear(userId: string, date: string, ifTs?: number): void {
-    const d = drafts.get(userId, date);
-    if (d && (ifTs === undefined || d.ts === ifTs)) localStorage.removeItem(prefix(userId) + date);
+  async clear(date: string, ifTs?: number): Promise<void> {
+    const db = localDb();
+    if (!db) return;
+    await db
+      .transaction('rw', db.outbox, async () => {
+        const d = await db.outbox.get(date);
+        if (d && (ifTs === undefined || d.ts === ifTs)) await db.outbox.delete(date);
+      })
+      .catch(() => {});
   },
-  pendingDates(userId: string): string[] {
-    const p = prefix(userId);
-    const out: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith(p)) out.push(k.slice(p.length));
-    }
-    return out;
+  async pending(): Promise<Draft[]> {
+    return (await localDb()?.outbox.toArray().catch(() => [])) ?? [];
   },
-  clearAll(userId: string): void {
-    drafts.pendingDates(userId).forEach((d) => localStorage.removeItem(prefix(userId) + d));
+  async count(): Promise<number> {
+    return (await localDb()?.outbox.count().catch(() => 0)) ?? 0;
   },
 };

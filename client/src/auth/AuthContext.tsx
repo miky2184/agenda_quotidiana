@@ -1,6 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, type User } from '../lib/api';
 import { drafts } from '../lib/drafts';
+import { destroyLocal, openLocal } from '../lib/local';
+
+// Ultimo utente autenticato su questo dispositivo (solo anagrafica, nessun contenuto):
+// permette di aprire l'agenda offline, dove /api/auth/me non è raggiungibile.
+const LAST_USER_KEY = 'agenda:lastUser';
+
+function rememberUser(user: User | null): void {
+  try {
+    if (user) localStorage.setItem(LAST_USER_KEY, JSON.stringify(user));
+    else localStorage.removeItem(LAST_USER_KEY);
+  } catch {
+    /* storage non disponibile */
+  }
+}
+
+function lastUser(): User | null {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_USER_KEY) ?? 'null') as User | null;
+  } catch {
+    return null;
+  }
+}
 
 interface AuthState {
   user: User | null;
@@ -14,7 +36,13 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUserState] = useState<User | null>(null);
+  // Il DB locale (`agenda_db_<user_id>`) si apre prima che qualsiasi pagina lo usi.
+  const setUser = useCallback((u: User | null) => {
+    if (u) openLocal(u.id);
+    rememberUser(u);
+    setUserState(u);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
 
@@ -24,7 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { user } = await api<{ user: User }>('/api/auth/me');
         setUser(user);
       } catch (e) {
-        if (!(e instanceof ApiError && e.status === 401)) console.error(e);
+        // Offline (nessuna risposta dal server): si riapre l'agenda dell'ultimo utente.
+        const offlineUser = !(e instanceof ApiError) ? lastUser() : null;
+        if (offlineUser) {
+          setUser(offlineUser);
+          return;
+        }
+        if (e instanceof ApiError && e.status === 401) rememberUser(null);
+        else console.error(e);
         try {
           const s = await api<{ needsSetup: boolean }>('/api/auth/status');
           setNeedsSetup(s.needsSetup);
@@ -35,30 +70,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [setUser]);
 
   const login = useCallback(async (username: string, password: string) => {
     const { user } = await api<{ user: User }>('/api/auth/login', { body: { username, password } });
     setUser(user);
-  }, []);
+  }, [setUser]);
 
   const register = useCallback<AuthState['register']>(async (input) => {
     const { user } = await api<{ user: User }>('/api/auth/register', { body: input });
     setNeedsSetup(false);
     setUser(user);
-  }, []);
+  }, [setUser]);
 
   const logout = useCallback(async () => {
-    if (user && drafts.pendingDates(user.id).length > 0) {
+    if (user && (await drafts.count()) > 0) {
       const ok = window.confirm('Alcune modifiche non sono ancora state sincronizzate con il server e andranno perse. Uscire comunque?');
       if (!ok) return;
     }
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
     // Privacy: nessun contenuto dell'utente resta sul dispositivo dopo il logout.
-    // (Fase 5: qui verrà svuotato anche il DB locale Dexie `agenda_db_<user_id>`.)
-    if (user) drafts.clearAll(user.id);
+    if (user) await destroyLocal(user.id);
     setUser(null);
-  }, [user]);
+  }, [user, setUser]);
 
   return (
     <AuthContext.Provider value={{ user, loading, needsSetup, login, register, logout }}>{children}</AuthContext.Provider>

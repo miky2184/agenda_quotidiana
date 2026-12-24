@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { PageShell } from '../components/PageShell';
 import { Cover } from './LibraryPage';
-import { api } from '../lib/api';
+import { useCachedApi } from '../lib/cache';
 import { toISODate, todayISO } from '../lib/dates';
 
 const WEEKDAYS = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -11,13 +10,7 @@ const fmtMonth = new Intl.DateTimeFormat('it-IT', { month: 'long' });
 /** Indice del volume: 12 mini-calendari, un pallino per ogni giorno scritto. */
 export function LibraryYearPage() {
   const year = Number(useParams().year);
-  const [data, setData] = useState<{ dates: string[]; tasksDone: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!Number.isInteger(year)) return;
-    setData(null);
-    api<{ dates: string[]; tasksDone: number }>(`/api/library/${year}`).then(setData).catch((e) => setError((e as Error).message));
-  }, [year]);
+  const { data, error } = useCachedApi<{ dates: string[]; tasksDone: number }>(Number.isInteger(year) ? `/api/library/${year}` : null);
   if (!Number.isInteger(year) || year < 1900 || year > 2200) return <Navigate to="/library" replace />;
 
   const written = new Set(data?.dates ?? []);

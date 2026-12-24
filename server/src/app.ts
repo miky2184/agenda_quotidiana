@@ -13,6 +13,7 @@ import { dailyContextRoutes } from './routes/daily-context.js';
 import { settingsRoutes } from './routes/settings.js';
 import { pageRoutes } from './routes/pages.js';
 import { memoryRoutes } from './routes/memory.js';
+import { searchRoutes } from './routes/search.js';
 import { taskRoutes } from './routes/tasks.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { libraryRoutes } from './routes/library.js';
@@ -40,6 +41,7 @@ export async function buildApp() {
   await app.register(settingsRoutes);
   await app.register(pageRoutes);
   await app.register(memoryRoutes);
+  await app.register(searchRoutes);
   await app.register(taskRoutes);
   await app.register(calendarRoutes);
   await app.register(libraryRoutes);

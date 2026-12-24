@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { useAuth } from '../auth/AuthContext';
+import { localDb } from '../lib/local';
 
 export type Theme = 'classic' | 'minimal' | 'dark';
 export type PaperStyle = 'lined' | 'dotted' | 'plain';
@@ -52,8 +53,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       .then(({ settings }) => {
         setSettings(settings);
         applyAppearance(settings.theme, settings.paperStyle);
+        void localDb()?.cache.put({ key: '/api/settings', data: settings, at: Date.now() }).catch(() => {});
       })
-      .catch(console.error);
+      .catch(async () => {
+        // Offline: ultime impostazioni note su questo dispositivo.
+        const c = await localDb()?.cache.get('/api/settings').catch(() => undefined);
+        if (c) setSettings(c.data as Settings);
+      });
   }, [user]);
 
   const update = useCallback<SettingsState['update']>(async (patch) => {
@@ -67,6 +73,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     try {
       const { settings } = await api<{ settings: Settings }>('/api/settings', { method: 'PATCH', body: patch });
       setSettings(settings);
+      void localDb()?.cache.put({ key: '/api/settings', data: settings, at: Date.now() }).catch(() => {});
       applyAppearance(settings.theme, settings.paperStyle);
     } catch (e) {
       console.error(e);
