@@ -123,10 +123,14 @@ export function SketchEditor({ date, sketchId, onClose, onSaved, onDeleted }: Pr
     setDirty(true);
   };
 
+  // La penna resta "catturata" anche fuori dalla tela: si blocca al bordo e si arrotonda a 0,1
+  // (meno byte da inviare e dati sempre entro i limiti del server).
   const toLogical = (e: { clientX: number; clientY: number }) => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    return [(e.clientX - rect.left) / scale, (e.clientY - rect.top) / scale] as const;
+    const clamp = (v: number, max: number) => Math.round(Math.min(max, Math.max(0, Number.isFinite(v) ? v : 0)) * 10) / 10;
+    return [clamp((e.clientX - rect.left) / scale, SKETCH_WIDTH), clamp((e.clientY - rect.top) / scale, height)] as const;
   };
+  const pres = (p: number) => (p > 0 ? Math.round(Math.min(1, p) * 100) / 100 : 0.5);
 
   const eraseAt = (x: number, y: number) => {
     const cur = strokesRef.current;
@@ -160,7 +164,7 @@ export function SketchEditor({ date, sketchId, onClose, onSaved, onDeleted }: Pr
     live.current =
       tool === 'highlighter'
         ? { tool: 'highlighter', color: HIGHLIGHTER.color, size: HIGHLIGHTER.size, points: [[x, y]] }
-        : { tool: 'pen', color, size: PEN_SIZE, pressure, points: [pressure ? [x, y, e.pressure || 0.5] : [x, y]] };
+        : { tool: 'pen', color, size: PEN_SIZE, pressure, points: [pressure ? [x, y, pres(e.pressure)] : [x, y]] };
     draw();
   };
 
@@ -170,7 +174,7 @@ export function SketchEditor({ date, sketchId, onClose, onSaved, onDeleted }: Pr
     for (const ev of events.length ? events : [e.nativeEvent]) {
       const [x, y] = toLogical(ev);
       if (tool === 'eraser') eraseAt(x, y);
-      else if (live.current) live.current.points.push(live.current.pressure ? [x, y, ev.pressure || 0.5] : [x, y]);
+      else if (live.current) live.current.points.push(live.current.pressure ? [x, y, pres(ev.pressure)] : [x, y]);
     }
     if (live.current) draw();
   };
@@ -192,7 +196,10 @@ export function SketchEditor({ date, sketchId, onClose, onSaved, onDeleted }: Pr
     live.current = null;
     if (s) {
       // Tocco singolo: un puntino.
-      if (s.points.length === 1) s.points.push([s.points[0]![0] + 0.1, s.points[0]![1] + 0.1, s.points[0]![2]]);
+      if (s.points.length === 1) {
+        const [x0, y0, p0] = s.points[0]!;
+        s.points.push(p0 === undefined ? [x0 + 0.1, y0 + 0.1] : [x0 + 0.1, y0 + 0.1, p0]);
+      }
       commit([...strokesRef.current, s]);
     }
   };

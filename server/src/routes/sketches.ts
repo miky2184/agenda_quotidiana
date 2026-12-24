@@ -26,7 +26,10 @@ export async function sketchRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/sketches', { preHandler: requireAuth, bodyLimit }, async (req, reply) => {
     const parsed = createSchema.safeParse(req.body);
-    if (!parsed.success || !parseISODate(parsed.data.date)) return reply.code(400).send({ error: 'Schizzo non valido' });
+    if (!parsed.success || !parseISODate(parsed.data.date)) {
+      req.log.warn({ issues: parsed.error?.issues.slice(0, 3) }, 'schizzo rifiutato');
+      return reply.code(400).send({ error: 'Schizzo non valido' });
+    }
     const { date, data, hideInPrint = false } = parsed.data;
     await ensurePage(req.user!.id, date);
     const [row] = await db
@@ -66,7 +69,10 @@ export async function sketchRoutes(app: FastifyInstance): Promise<void> {
   app.patch<{ Params: { id: string } }>('/api/sketches/:id', { preHandler: requireAuth, bodyLimit }, async (req, reply) => {
     if (!isUuid(req.params.id)) return reply.code(404).send({ error: 'Schizzo non trovato' });
     const parsed = patchSchema.safeParse(req.body);
-    if (!parsed.success || (!parsed.data.data && parsed.data.hideInPrint === undefined)) return reply.code(400).send({ error: 'Schizzo non valido' });
+    if (!parsed.success || (!parsed.data.data && parsed.data.hideInPrint === undefined)) {
+      req.log.warn({ issues: parsed.error?.issues.slice(0, 3) }, 'schizzo rifiutato');
+      return reply.code(400).send({ error: 'Schizzo non valido' });
+    }
     const { data, hideInPrint } = parsed.data;
     const set = {
       ...(data && { strokesJson: data, svgPreview: renderSketchSvg(data) }),

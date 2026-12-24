@@ -13,8 +13,22 @@ const MAX_STROKES = 3000;
 const MAX_POINTS = 6000;
 const MAX_TOTAL_POINTS = 250_000;
 
-const coord = z.number().finite().min(-50).max(SKETCH_MAX_HEIGHT + 50);
-const point = z.union([z.tuple([coord, coord]), z.tuple([coord, coord, z.number().min(0).max(1)])]);
+/**
+ * Punto [x, y, pressione?]. Tollerante con i dati della penna: coordinate fuori dalla tela
+ * (tratto che sconfina) e pressioni oltre 1 vengono riportate nei limiti, un `null` finale si scarta.
+ * Si rifiuta solo ciò che non è numerico.
+ */
+const clampTo = (v: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10;
+const point = z
+  .array(z.number().finite().nullable())
+  .min(2)
+  .max(3)
+  .refine((p) => p[0] != null && p[1] != null, 'Punto non valido')
+  .transform((p): [number, number] | [number, number, number] => {
+    const x = clampTo(p[0]!, 0, SKETCH_WIDTH);
+    const y = clampTo(p[1]!, 0, SKETCH_MAX_HEIGHT);
+    return p[2] == null ? [x, y] : [x, y, Math.round(Math.min(1, Math.max(0, p[2])) * 100) / 100];
+  });
 
 export const strokeSchema = z.object({
   tool: z.enum(['pen', 'highlighter']),
