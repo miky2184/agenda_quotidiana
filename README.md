@@ -3,12 +3,13 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 5 completata.**
+**Stato: Fase 6 completata.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
 - Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
 - Fase 4: Dossier `/dossier` con l'indice di tutti i `#tag` e le `@persone` e il fascicolo cronologico dei soli paragrafi pertinenti, su tutti gli anni (con stampa); collegamenti `[[YYYY-MM-DD]]` con autocomplete digitando `[[` e footer *Citata il…* sulla data citata; box *In questo giorno* con gli appunti dello stesso giorno degli anni passati. Toccando un chip nell'editor appare una pillola per aprire il Dossier o la data; con Cmd/Ctrl+click si apre subito.
 - Fase 5: PWA installabile (`vite-plugin-pwa`, guscio dell'app in precache, aggiornamento su conferma); offline-first con Dexie (`agenda_db_<user_id>`): pagine, coda di sincronizzazione e ultime letture sul dispositivo, cancellate al logout; ricerca `Cmd/Ctrl+K` su tutti gli anni con FTS italiano + `pg_trgm` (prefissi, refusi, filtri `#tag`/`@persona`) su appunti e attività; route secondarie caricate su richiesta.
+- Fase 6: promemoria senza sintassi dalla campanella (toolbar, tastiera iPhone, attività): scorciatoie, data e ora, ripetizione giornaliera/settimanale/mensile con fine *per N volte* o *fino al giorno*; badge cliccabile `🔔 28 dic · 12:00` / `🔔 Ogni giorno 08:00 (2/7)`; scheda *Promemoria attivi* in `/todos`; Web Push VAPID multi-dispositivo con cron ogni minuto; canale di riserva Telegram / email.
 
 ## Struttura
 
@@ -76,6 +77,13 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET | `/api/dossier` | indice dei `#tag` e delle `@persone` (giorni, ultima citazione) |
 | GET | `/api/dossier/:kind/:name` | fascicolo: `kind` = `tag` o `mention`, solo i paragrafi che li citano |
 | GET | `/api/pages/:date/memory` | backlink `[[data]]` (*Citata il…*) e *In questo giorno* |
+| GET | `/api/reminders?date=` · `/api/reminders/active` | promemoria attivi di un giorno / di tutta la storia |
+| POST | `/api/reminders` | `{ date, title, blockId \| taskId, triggerAt, recurrenceType, totalOccurrences?, endDate?, critical? }` |
+| PATCH/DELETE | `/api/reminders/:id` | modifica (con `triggerAt` si ripianifica da capo), sospensione, eliminazione |
+| GET | `/api/push/key` · `/api/push/devices` | chiave pubblica VAPID / dispositivi abilitati |
+| POST | `/api/push/subscribe` · `/api/push/unsubscribe` · `/api/push/test` | abilita / disabilita questo dispositivo, notifica di prova |
+| GET/PATCH | `/api/settings/notifications` | canale di riserva (il token Telegram non torna mai al client) |
+| POST | `/api/settings/notifications/test` | prova Telegram o email |
 | GET | `/api/search?q=` | ricerca: parole (prefissi e refusi) + filtri `#tag` / `@persona` nella stessa query |
 
 ### Variabili opzionali (Fase 3)
@@ -92,6 +100,13 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 - **Ricerca, Dossier e attività** richiedono la rete per i dati aggiornati; offline mostrano l'ultima copia salvata, se esiste.
 - **Aggiornamenti**: dopo un nuovo deploy compare *Nuova versione disponibile · Aggiorna*. La pagina non si ricarica mai da sola mentre si scrive.
 - **Logout**: elimina il database locale e ogni contenuto dell'utente dal dispositivo.
+
+## Promemoria e notifiche
+
+- **Attivazione**: *Impostazioni → Notifiche → Attiva le notifiche*, su ogni dispositivo (consenso esplicito). Su iPhone/iPad serve l'app installata sulla schermata Home (iOS 16.4+).
+- **Invio**: un cron ogni minuto invia i promemoria scaduti e calcola il successivo alla stessa ora locale (`APP_TIMEZONE`), anche al cambio dell'ora legale; "ogni mese il 31" cade l'ultimo giorno dei mesi corti. Se il server resta spento, al riavvio arriva una sola notifica e le occorrenze perse contano nel *per N volte*. Un promemoria legato a un'attività già completata non viene inviato.
+- **Riserva**: Telegram (token del bot da @BotFather + chat ID) e/o email (richiede `SMTP_*` sul server). Si usa per i promemoria *importanti* e quando nessun dispositivo riceve la push.
+- **Chiavi VAPID**: generate al primo avvio in `UPLOADS_DIR/.vapid.json` (o da `VAPID_*`). Vanno conservate: cambiarle obbliga a riattivare le notifiche su ogni dispositivo.
 
 ## Deploy (host Ubuntu)
 

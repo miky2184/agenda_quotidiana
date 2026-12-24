@@ -6,6 +6,9 @@ import { AppHeader } from '../components/AppHeader';
 import { DayTasks } from '../components/DayTasks';
 import { EventList, WeatherBadge } from '../components/DayContext';
 import { todoBadgeKey } from '../editor/extensions/TodoBadge';
+import { reminderBadgeKey } from '../editor/extensions/ReminderBadge';
+import { ReminderPanel } from '../components/ReminderPanel';
+import { reminderLabel, remindersApi, type Reminder, type ReminderTarget } from '../lib/reminders';
 import { Backlinks, ChipPill, OnThisDay } from '../components/DayMemory';
 import { AgendaEditor } from '../editor/AgendaEditor';
 import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
@@ -74,6 +77,37 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
       if (t && !t.rolledOverTo) void toggleTask(t);
     };
   }, [editor, toggleTask]);
+
+  // ---- Promemoria: badge sulle righe (blockId) e sulle attività (taskId) ----
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [panel, setPanel] = useState<{ target: ReminderTarget; existing: Reminder | null; rect: DOMRect | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    remindersApi.forDate(date).then((r) => alive && setReminders(r)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [date]);
+  const remindersRef = useRef(reminders);
+  remindersRef.current = reminders;
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const map = new Map<string, { id: string; label: string }>();
+    for (const r of reminders) if (r.sourceBlockId) map.set(r.sourceBlockId, { id: r.id, label: reminderLabel(r) });
+    editor.storage.reminderBadge.reminders = map;
+    editor.storage.reminderBadge.onOpen = ({ reminderId, blockId, title, rect }) =>
+      setPanel({
+        target: { date, title, blockId },
+        existing: remindersRef.current.find((r) => r.id === reminderId) ?? null,
+        rect,
+      });
+    editor.view.dispatch(editor.state.tr.setMeta(reminderBadgeKey, true).setMeta('addToHistory', false));
+  }, [editor, reminders, date]);
+
+  const taskReminders = new Map(reminders.filter((r) => r.taskId).map((r) => [r.taskId!, r]));
+  const openTaskReminder = (task: Task, rect: DOMRect) =>
+    setPanel({ target: { date, title: task.title, taskId: task.id }, existing: taskReminders.get(task.id) ?? null, rect });
 
   const jumpToBlock = (blockId: string) => {
     const el = editor?.view.dom.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`);
@@ -189,7 +223,16 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
               count={tasks?.filter((t) => !t.isCompleted && !t.rolledOverTo).length}
             >
               {tasks ? (
-                <DayTasks date={date} isToday={isToday} tasks={tasks} setTasks={setTasks} onToggle={toggleTask} onJumpToBlock={jumpToBlock} />
+                <DayTasks
+                  date={date}
+                  isToday={isToday}
+                  tasks={tasks}
+                  setTasks={setTasks}
+                  onToggle={toggleTask}
+                  onJumpToBlock={jumpToBlock}
+                  reminders={taskReminders}
+                  onBell={openTaskReminder}
+                />
               ) : (
                 <div className="h-4 w-1/2 rounded bg-rule/70 animate-pulse" />
               )}
@@ -228,6 +271,23 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
 
       {editor && focused && coarse && <KeyboardToolbar editor={editor} />}
       <ChipPill editor={editor} />
+      {panel && (
+        <ReminderPanel
+          key={panel.existing?.id ?? panel.target.blockId ?? panel.target.taskId ?? 'new'}
+          target={panel.target}
+          existing={panel.existing}
+          anchor={panel.rect}
+          onClose={() => setPanel(null)}
+          onSaved={(r) => {
+            setReminders((rs) => [...rs.filter((x) => x.id !== r.id), r]);
+            setPanel(null);
+          }}
+          onDeleted={(id) => {
+            setReminders((rs) => rs.filter((x) => x.id !== id));
+            setPanel(null);
+          }}
+        />
+      )}
     </div>
   );
 }

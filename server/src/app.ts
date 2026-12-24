@@ -14,6 +14,8 @@ import { settingsRoutes } from './routes/settings.js';
 import { pageRoutes } from './routes/pages.js';
 import { memoryRoutes } from './routes/memory.js';
 import { searchRoutes } from './routes/search.js';
+import { reminderRoutes } from './routes/reminders.js';
+import { pushRoutes } from './routes/push.js';
 import { taskRoutes } from './routes/tasks.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { libraryRoutes } from './routes/library.js';
@@ -42,6 +44,8 @@ export async function buildApp() {
   await app.register(pageRoutes);
   await app.register(memoryRoutes);
   await app.register(searchRoutes);
+  await app.register(reminderRoutes);
+  await app.register(pushRoutes);
   await app.register(taskRoutes);
   await app.register(calendarRoutes);
   await app.register(libraryRoutes);

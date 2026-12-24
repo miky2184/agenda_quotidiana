@@ -29,4 +29,19 @@ export const config = {
   /** Cartella della build del client servita dallo stesso origin (prod). */
   clientDist: process.env.CLIENT_DIST ?? path.resolve(SERVER_ROOT, '..', 'client', 'dist'),
   sessionDays: 30,
+  /** Web Push (VAPID): se mancano, le chiavi vengono generate e salvate in UPLOADS_DIR/.vapid.json. */
+  vapid: {
+    publicKey: process.env.VAPID_PUBLIC_KEY ?? '',
+    privateKey: process.env.VAPID_PRIVATE_KEY ?? '',
+    subject: process.env.VAPID_SUBJECT ?? '',
+  },
+  /** SMTP opzionale per il canale di riserva via email. */
+  smtp: {
+    host: process.env.SMTP_HOST ?? '',
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: bool(process.env.SMTP_SECURE, false),
+    user: process.env.SMTP_USER ?? '',
+    pass: process.env.SMTP_PASS ?? '',
+    from: process.env.SMTP_FROM ?? '',
+  },
 } as const;

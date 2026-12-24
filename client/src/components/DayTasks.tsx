@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, CalendarClock, Hash, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Bell, CalendarClock, Hash, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import { reminderLabel, type Reminder } from '../lib/reminders';
 import { api, ApiError } from '../lib/api';
 import type { Task } from '../lib/types';
 import { addDays, parseISODate, toISODate } from '../lib/dates';
@@ -23,10 +24,13 @@ interface Props {
   setTasks: (fn: (t: Task[]) => Task[]) => void;
   onToggle: (task: Task) => void;
   onJumpToBlock: (blockId: string) => void;
+  /** Promemoria attivi per attività (taskId → promemoria). */
+  reminders: Map<string, Reminder>;
+  onBell: (task: Task, rect: DOMRect) => void;
 }
 
 /** "Da fare oggi": attività #todo degli appunti + attività manuali, con rimando rapido. */
-export function DayTasks({ date, isToday, tasks, setTasks, onToggle, onJumpToBlock }: Props) {
+export function DayTasks({ date, isToday, tasks, setTasks, onToggle, onJumpToBlock, reminders, onBell }: Props) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [carry, setCarry] = useState<Task[]>([]);
@@ -112,7 +116,18 @@ export function DayTasks({ date, isToday, tasks, setTasks, onToggle, onJumpToBlo
 
       <ul className="space-y-0.5">
         {tasks.map((task) => (
-          <TaskRow key={task.id} task={task} date={date} onToggle={onToggle} onMove={move} onRename={rename} onRemove={remove} onJump={onJumpToBlock} />
+          <TaskRow
+            key={task.id}
+            task={task}
+            date={date}
+            reminder={reminders.get(task.id) ?? null}
+            onBell={onBell}
+            onToggle={onToggle}
+            onMove={move}
+            onRename={rename}
+            onRemove={remove}
+            onJump={onJumpToBlock}
+          />
         ))}
       </ul>
 
@@ -145,6 +160,8 @@ export function DayTasks({ date, isToday, tasks, setTasks, onToggle, onJumpToBlo
 function TaskRow({
   task,
   date,
+  reminder,
+  onBell,
   onToggle,
   onMove,
   onRename,
@@ -153,6 +170,8 @@ function TaskRow({
 }: {
   task: Task;
   date: string;
+  reminder: Reminder | null;
+  onBell: (t: Task, rect: DOMRect) => void;
   onToggle: (t: Task) => void;
   onMove: (t: Task, to: string) => void;
   onRename: (t: Task, title: string) => void;
@@ -206,6 +225,16 @@ function TaskRow({
             </button>
           )}
           {task.rolledOverFrom && <Link to={`/day/${task.rolledOverFrom}`} className="hover:text-accent">da {shortDate(task.rolledOverFrom)}</Link>}
+          {reminder && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-0.5 text-accent font-semibold hover:underline"
+              onClick={(e) => onBell(task, e.currentTarget.getBoundingClientRect())}
+              aria-label={`Promemoria: ${reminderLabel(reminder)}`}
+            >
+              🔔 {reminderLabel(reminder)}
+            </button>
+          )}
           {moved && (
             <Link to={`/day/${task.rolledOverTo}`} className="inline-flex items-center gap-0.5 hover:text-accent">
               <ArrowRight size={10} />{shortDate(task.rolledOverTo!)}
@@ -213,6 +242,17 @@ function TaskRow({
           )}
         </span>
       </div>
+      {!task.isCompleted && !moved && !reminder && (
+        <button
+          type="button"
+          className="btn-ghost !p-1 opacity-0 group-hover:opacity-60 hover:!opacity-100 focus:opacity-100 [@media(pointer:coarse)]:opacity-50"
+          onClick={(e) => onBell(task, e.currentTarget.getBoundingClientRect())}
+          aria-label={`Promemoria per ${task.title}`}
+          title="Promemoria"
+        >
+          <Bell size={15} />
+        </button>
+      )}
       {(canMove || manual) && (
         <Popover
           align="right"
