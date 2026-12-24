@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -74,6 +74,36 @@ export async function calendarRoutes(app: FastifyInstance): Promise<void> {
     if (!deleted.length) return reply.code(404).send({ error: 'Calendario non trovato' });
     return { ok: true };
   });
+
+  /**
+   * Tasto sync: riscarica subito tutti i calendari dell'utente (quelli aggiornati nell'ultimo minuto si saltano).
+   * Un calendario che non risponde non blocca gli altri.
+   */
+  app.post(
+    '/api/calendar/sync',
+    { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } },
+    async (req) => {
+      const feeds = await db
+        .select({ id: calendarFeeds.id, userId: calendarFeeds.userId, icalUrl: calendarFeeds.icalUrl })
+        .from(calendarFeeds)
+        .where(
+          and(
+            eq(calendarFeeds.userId, req.user!.id),
+            or(isNull(calendarFeeds.lastSyncedAt), lt(calendarFeeds.lastSyncedAt, sql`now() - interval '1 minute'`)),
+          ),
+        );
+      let failed = 0;
+      for (const feed of feeds) {
+        try {
+          await syncFeed(feed);
+        } catch (e) {
+          failed++;
+          req.log.warn({ feedId: feed.id, err: syncError(e) }, 'sync manuale calendario fallita');
+        }
+      }
+      return { synced: feeds.length - failed, failed };
+    },
+  );
 
   /** Refresh manuale di un feed. */
   app.post<{ Params: { id: string } }>(

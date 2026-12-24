@@ -66,6 +66,9 @@ export const userSettings = pgTable('user_settings', {
   telegramBotToken: text('telegram_bot_token'),
   telegramChatId: text('telegram_chat_id'),
   notifyEmail: text('notify_email'),
+  todoTags: text('todo_tags').array().notNull().default(sql`'{todo}'`),
+  noprintTags: text('noprint_tags').array().notNull().default(sql`'{noprint}'`),
+  privateTags: text('private_tags').array().notNull().default(sql`'{privato}'`),
   updatedAt: updatedAt(),
 });
 

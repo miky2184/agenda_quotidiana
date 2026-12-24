@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { CalendarDays, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, Search, Settings } from 'lucide-react';
+import { CalendarDays, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, RefreshCw, Search, Settings } from 'lucide-react';
 import { useOnline, useSyncState } from '../lib/syncStatus';
+import { syncNow, useSyncRunning } from '../lib/syncNow';
 import { searchStore } from '../lib/searchStore';
 import { printStore } from '../lib/printStore';
 import { MonthCalendar } from './MonthCalendar';
@@ -15,14 +16,28 @@ const SYNC_LABEL = {
 
 const OFFLINE = { cls: 'bg-ink-soft/50 ring-2 ring-ink-soft/20', text: 'Offline: puoi continuare a scrivere, le modifiche restano sul dispositivo' };
 
+/**
+ * Tasto sync con lo stato come pallino: verde salvato, giallo in corso, rosso non inviato, grigio offline.
+ * Il tocco invia subito le modifiche in coda e scarica quelle degli altri dispositivi (pagina, calendari, meteo).
+ */
 export function SyncDot() {
   const state = useSyncState();
   const online = useOnline();
+  const running = useSyncRunning();
   const s = !online && state !== 'error' ? OFFLINE : SYNC_LABEL[state];
+  const label = running ? 'Sincronizzazione in corso…' : `${s.text}. Tocca per sincronizzare adesso`;
   return (
-    <span className="grid place-items-center h-9 w-7" title={s.text} role="status" aria-label={s.text}>
-      <span className={`h-2.5 w-2.5 rounded-full ${s.cls}`} />
-    </span>
+    <button
+      className="btn-ghost relative !px-1.5"
+      onClick={() => void syncNow.run()}
+      disabled={running || !online}
+      title={label}
+      aria-label={label}
+    >
+      <RefreshCw size={17} className={running ? 'animate-spin text-accent' : ''} aria-hidden />
+      <span className={`absolute right-0.5 bottom-1 h-2 w-2 rounded-full ring-2 ring-[var(--frame)] ${s.cls}`} aria-hidden />
+      <span className="sr-only" role="status">{running ? 'Sincronizzazione in corso' : s.text}</span>
+    </button>
   );
 }
 

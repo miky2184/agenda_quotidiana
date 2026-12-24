@@ -1,12 +1,13 @@
 import { docToText, type PMNode } from './extract.js';
+import { DEFAULT_TAGS, hasTag, hiddenTags } from './userTags.js';
 
 /**
- * Contenuti privati esclusi dalla stampa: `#noprint` / `#privato`, in qualsiasi combinazione
- * di maiuscole (regex del PRD). Stessa regex in client/src/lib/noprint.ts — tenerle allineate.
+ * Contenuti esclusi dalla stampa: i tag "non stampare" e "privati" dell'utente (default `#noprint` /
+ * `#privato`), in qualsiasi combinazione di maiuscole. Stesse regole in client/src/lib/tagPrefs.ts.
  */
-export const NOPRINT_RE = /(?:^|\s)#(noprint|privato)\b/i;
+const DEFAULT_HIDDEN = hiddenTags(DEFAULT_TAGS);
 
-export const isNoPrint = (text: string | null | undefined): boolean => !!text && NOPRINT_RE.test(text);
+export const isNoPrint = (text: string | null | undefined, hidden: readonly string[] = DEFAULT_HIDDEN): boolean => hasTag(text, hidden);
 
 const TEXTBLOCKS = new Set(['paragraph', 'heading', 'codeBlock']);
 const ITEMS = new Set(['listItem', 'taskItem']);
@@ -20,17 +21,21 @@ const textOf = (node: PMNode) => docToText({ type: 'doc', content: [node] });
  *  - voce di elenco/checklist la cui riga contiene il tag → omessa con le sue sotto-voci;
  *  - elenchi e citazioni rimasti vuoti → omessi.
  */
-export function filterDocForPrint(doc: PMNode, opts: { sketchVisible?: (id: string) => boolean } = {}): PMNode {
+export function filterDocForPrint(
+  doc: PMNode,
+  opts: { sketchVisible?: (id: string) => boolean; hidden?: readonly string[] } = {},
+): PMNode {
+  const hidden = opts.hidden ?? DEFAULT_HIDDEN;
   const walk = (node: PMNode): PMNode | null => {
     // Schizzi: esclusi se segnati "non stampare" (o se non esistono più).
     if (node.type === 'sketch') {
       const id = typeof node.attrs?.sketchId === 'string' ? node.attrs.sketchId : '';
       return id && (opts.sketchVisible?.(id) ?? true) ? node : null;
     }
-    if (node.type && TEXTBLOCKS.has(node.type)) return isNoPrint(textOf(node)) ? null : node;
+    if (node.type && TEXTBLOCKS.has(node.type)) return isNoPrint(textOf(node), hidden) ? null : node;
     if (node.type && ITEMS.has(node.type)) {
       const own = (node.content ?? []).filter((c) => c.type && TEXTBLOCKS.has(c.type));
-      if (own.some((c) => isNoPrint(textOf(c)))) return null;
+      if (own.some((c) => isNoPrint(textOf(c), hidden))) return null;
     }
     if (!node.content) return node;
     const content = node.content.map(walk).filter((c): c is PMNode => c !== null);

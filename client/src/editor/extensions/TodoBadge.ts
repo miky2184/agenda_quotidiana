@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { tagPrefs, tagRegex } from '../../lib/tagPrefs';
 
 export interface TodoBadgeStorage {
   /** blockId → attività collegata */
@@ -16,10 +17,11 @@ declare module '@tiptap/core' {
 }
 
 export const todoBadgeKey = new PluginKey('todoBadge');
-const TODO_IN_TEXT = /(^|\s)(#todo)\b/gi;
 
 function build(doc: PMNode, storage: TodoBadgeStorage): DecorationSet {
   if (!storage.tasks.size) return DecorationSet.empty;
+  const re = tagRegex(tagPrefs.get().todo, true);
+  if (!re) return DecorationSet.empty;
   const decos: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
@@ -27,7 +29,7 @@ function build(doc: PMNode, storage: TodoBadgeStorage): DecorationSet {
     if (!task) return false;
     node.forEach((child, offset) => {
       if (!child.isText) return;
-      for (const m of child.text!.matchAll(TODO_IN_TEXT)) {
+      for (const m of child.text!.matchAll(re)) {
         const from = pos + 1 + offset + m.index! + m[1]!.length;
         decos.push(
           Decoration.inline(from, from + m[2]!.length, {

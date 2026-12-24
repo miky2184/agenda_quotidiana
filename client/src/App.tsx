@@ -11,6 +11,7 @@ import { SearchModal, useSearchShortcut } from './components/SearchModal';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { PrintDialog, usePrintShortcut } from './components/PrintDialog';
 import { drafts } from './lib/drafts';
+import { syncNow } from './lib/syncNow';
 
 // La pagina del giorno è nel bundle iniziale (si apre in meno di un secondo); il resto si carica al bisogno.
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -45,6 +46,8 @@ function PendingDraftsSync({ userId }: { userId: string }) {
     };
     void sync();
     window.addEventListener('online', sync);
+    // Tasto sync: anche le pagine scritte offline su altri giorni partono subito.
+    const offSync = syncNow.register(() => flushPendingDrafts());
     // Server irraggiungibile ma rete presente (es. NUC riavviato): niente evento "online", si riprova da soli.
     const retry = window.setInterval(async () => {
       if ((await drafts.count()) > 0) void flushPendingDrafts();
@@ -52,6 +55,7 @@ function PendingDraftsSync({ userId }: { userId: string }) {
     return () => {
       window.removeEventListener('online', sync);
       window.clearInterval(retry);
+      offSync();
     };
   }, [userId]);
   return (

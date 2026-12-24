@@ -6,6 +6,7 @@ import ita from '@tesseract.js-data/ita';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { dailyAttachments } from '../db/schema.js';
+import { markAiDirty } from './aiIndex.js';
 
 /**
  * OCR italiano asincrono delle foto (tesseract.js + dati "ita" inclusi nel pacchetto: nessuna rete).
@@ -79,7 +80,7 @@ export function kickOcr(log: FastifyBaseLogger): void {
         again = false;
         for (;;) {
           const [next] = await db
-            .select({ id: dailyAttachments.id, filePath: dailyAttachments.filePath })
+            .select({ id: dailyAttachments.id, filePath: dailyAttachments.filePath, userId: dailyAttachments.userId, pageDate: dailyAttachments.pageDate })
             .from(dailyAttachments)
             .where(eq(dailyAttachments.ocrStatus, 'pending'))
             .orderBy(asc(dailyAttachments.createdAt))
@@ -88,6 +89,7 @@ export function kickOcr(log: FastifyBaseLogger): void {
           try {
             const text = await recognize(path.join(config.uploadsDir, next.filePath));
             await db.update(dailyAttachments).set({ ocrText: text, ocrStatus: 'done' }).where(eq(dailyAttachments.id, next.id));
+            if (text) await markAiDirty(next.userId, next.pageDate); // il testo letto entra nell'indice AI
           } catch (e) {
             log.warn({ err: (e as Error).message, attachment: next.id }, 'OCR non riuscito');
             await db.update(dailyAttachments).set({ ocrStatus: 'failed' }).where(eq(dailyAttachments.id, next.id));

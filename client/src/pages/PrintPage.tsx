@@ -162,7 +162,7 @@ export function PrintDaysPage() {
           <p className="pd-display text-2xl">Niente da stampare</p>
           <p className="print-muted mt-2">
             Nessun contenuto stampabile tra il {long(from)} e il {long(to)}
-            {skipEmpty ? ' (i giorni vuoti o con sole righe #noprint vengono saltati).' : '.'}
+            {skipEmpty ? ' (i giorni vuoti o con sole righe da non stampare vengono saltati).' : '.'}
           </p>
         </Status>
       )}

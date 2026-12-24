@@ -580,6 +580,16 @@ li:nth-child(3n) > .polaroid { transform: rotate(-0.4deg); }
 .pd-notes .doc-sketch { margin: 1mm 0; border: 0.3mm dashed #d8d0c2; border-radius: 2mm; break-inside: avoid; line-height: 0; }
 .pd-notes .doc-sketch img { width: 100%; height: auto; }
 
+/* Fase 9 — Chiedi all'Agenda ------------------------------------------------ */
+.ai-question { margin-left: auto; width: fit-content; max-width: 85%; padding: 0.45rem 0.8rem; border-radius: 1rem 1rem 0.25rem 1rem; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--ink); font-size: 0.92rem; white-space: pre-wrap; }
+.ai-answer { font-family: var(--font-body); font-size: 0.98rem; line-height: 1.55; color: var(--ink); }
+.ai-answer strong { font-weight: 600; }
+.ai-cite { display: inline-flex; align-items: center; margin: 0 0.1rem; padding: 0 0.4rem; border-radius: 999px; font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; line-height: 1.5; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); vertical-align: 0.08em; white-space: nowrap; }
+.ai-cite:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.ai-example { padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px solid var(--rule); font-size: 0.8rem; color: var(--ink); text-align: left; }
+.ai-example:hover { border-color: var(--accent); color: var(--accent); }
+.ai-input { field-sizing: content; }
+
 @media print {
   html, body, #root { background: #fff !important; color: #1a1a1a !important; }
   .print-hidden { display: none !important; }

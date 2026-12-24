@@ -11,6 +11,7 @@ import { initPush } from './services/push.js';
 import { processDueReminders } from './services/reminders.js';
 import { kickOcr } from './services/ocr.js';
 import { purgeOrphanSketches } from './routes/sketches.js';
+import { initAi, kickAiIndex } from './services/aiIndex.js';
 
 await runMigrations();
 await seedStaticTables();
@@ -18,6 +19,7 @@ await fs.mkdir(config.uploadsDir, { recursive: true });
 
 const app = await buildApp();
 await initPush(app.log);
+await initAi(app.log);
 
 // Pulizia periodica delle sessioni scadute (ogni 6 ore).
 const purgeTimer = setInterval(() => purgeExpiredSessions().catch((e) => app.log.error(e)), 6 * 3600_000);
@@ -36,6 +38,10 @@ cron.schedule('*/10 * * * *', () => kickOcr(app.log), { noOverlap: true });
 
 // Schizzi tolti dagli appunti da più di una settimana: pulizia notturna.
 cron.schedule('30 3 * * *', () => void purgeOrphanSketches().catch((e) => app.log.error(e)), { noOverlap: true });
+
+// Indice semantico "Chiedi alla tua Agenda": giornate cambiate, ogni minuto (+ subito dopo l'avvio).
+setTimeout(() => kickAiIndex(), 15_000).unref();
+cron.schedule('* * * * *', () => kickAiIndex(), { noOverlap: true });
 
 await app.listen({ port: config.port, host: config.host });
 app.log.info(`Agenda Quotidiana in ascolto su ${config.host}:${config.port} — pubblico: ${config.publicUrl}`);

@@ -6,6 +6,8 @@ import { AppHeader } from '../components/AppHeader';
 import { DayTasks } from '../components/DayTasks';
 import { EventList, WeatherBadge } from '../components/DayContext';
 import { todoBadgeKey } from '../editor/extensions/TodoBadge';
+import { noPrintMarkerKey } from '../editor/extensions/NoPrintMarker';
+import { useTagPrefs } from '../lib/tagPrefs';
 import { reminderBadgeKey } from '../editor/extensions/ReminderBadge';
 import { ReminderPanel } from '../components/ReminderPanel';
 import { reminderLabel, remindersApi, type Reminder, type ReminderTarget } from '../lib/reminders';
@@ -17,6 +19,8 @@ import { VoiceRecorder } from '../components/VoiceRecorder';
 import { SketchEditor, type SketchMeta } from '../sketch/SketchEditor';
 import { ImagePlus, Mic, PencilLine } from 'lucide-react';
 import { usePageDoc } from '../hooks/usePageDoc';
+import { applyDocKeepingCursor } from '../editor/applyRemote';
+import { syncNow } from '../lib/syncNow';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 import type { DailyContext, PageMemory, Task } from '../lib/types';
@@ -46,8 +50,22 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   const { user } = useAuth();
   const [tasks, setTasksState] = useState<Task[] | null>(null);
   const setTasks = useCallback((fn: (t: Task[]) => Task[]) => setTasksState((t) => fn(t ?? [])), []);
-  const { initial, version, loadError, onChange } = usePageDoc(user!.id, date, setTasksState);
+  const { initial, version, loadError, onChange, bindEditor } = usePageDoc(user!.id, date, setTasksState);
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  // Tag cambiati nelle Impostazioni: si ridisegnano badge attività e icone "non stampare".
+  const tagSettings = useTagPrefs();
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.view.dispatch(editor.state.tr.setMeta(todoBadgeKey, true).setMeta(noPrintMarkerKey, true).setMeta('addToHistory', false));
+  }, [editor, tagSettings]);
+
+  // L'unione con le modifiche degli altri dispositivi legge e aggiorna l'editor (cursore compreso).
+  useEffect(() => {
+    if (!editor) return;
+    bindEditor({ getJSON: () => editor.getJSON(), apply: (json) => applyDocKeepingCursor(editor, json) });
+    return () => bindEditor(null);
+  }, [editor, bindEditor]);
 
   // Badge #todo negli appunti ↔ checklist: lo stato delle attività decora il testo.
   useEffect(() => {
@@ -197,8 +215,29 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   const go = (iso: string) => navigate(`/day/${iso}`);
 
   // Contesto del giorno e memoria: cache locale subito, poi rete (offline resta l'ultima copia).
-  const { data: ctx } = useCachedApi<DailyContext>(`/api/daily-context/${date}`);
-  const { data: memory } = useCachedApi<PageMemory>(`/api/pages/${date}/memory`);
+  const { data: ctx, refresh: refreshCtx } = useCachedApi<DailyContext>(`/api/daily-context/${date}`);
+  const { data: memory, refresh: refreshMemory } = useCachedApi<PageMemory>(`/api/pages/${date}/memory`);
+
+  // Calendari e meteo: al ritorno sulla scheda (al massimo una volta al minuto) e col tasto sync,
+  // che chiede anche al server di riscaricare subito i calendari .ics.
+  useEffect(() => {
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void refreshCtx().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const off = syncNow.register(async () => {
+      await api('/api/calendar/sync', { method: 'POST', body: {} }).catch(() => {});
+      last = Date.now();
+      await Promise.all([refreshCtx(), refreshMemory()]);
+    });
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      off();
+    };
+  }, [refreshCtx, refreshMemory]);
 
   // Swipe orizzontale per sfogliare i giorni (disattivo mentre si scrive o si seleziona testo).
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);

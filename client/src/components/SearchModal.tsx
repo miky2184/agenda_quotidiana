@@ -5,6 +5,7 @@ import { api, ApiError } from '../lib/api';
 import { searchStore, useSearchOpen } from '../lib/searchStore';
 import { parseISODate, weekdayName } from '../lib/dates';
 import { photoUrl } from '../lib/media';
+import { AskAgenda } from './AskAgenda';
 
 interface PageHit {
   date: string;
@@ -74,7 +75,11 @@ function SearchDialog() {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const [tab, setTab] = useState<'search' | 'ai'>('search');
+  const [tab, setTabState] = useState<'search' | 'ai'>(() => (sessionStorage.getItem('agenda:search-tab') === 'ai' ? 'ai' : 'search'));
+  const setTab = (t: 'search' | 'ai') => {
+    sessionStorage.setItem('agenda:search-tab', t);
+    setTabState(t);
+  };
   const [q, setQ] = useState(() => sessionStorage.getItem('agenda:last-search') ?? '');
   const [res, setRes] = useState<{ pages: PageHit[]; tasks: TaskHit[]; photos?: PhotoHit[] } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -141,6 +146,8 @@ function SearchDialog() {
     if (e.key === 'Escape') {
       e.preventDefault();
       searchStore.close();
+    } else if (tab !== 'search') {
+      return;
     } else if (e.key === 'ArrowDown' && hits.length) {
       e.preventDefault();
       setSel((s) => (s + 1) % hits.length);
@@ -201,10 +208,7 @@ function SearchDialog() {
         </div>
 
         {tab === 'ai' ? (
-          <div className="p-10 text-center">
-            <Sparkles className="mx-auto text-accent" aria-hidden />
-            <p className="mt-3 font-body italic text-ink-soft">Le domande in linguaggio naturale sui tuoi appunti arriveranno nella Fase 9.</p>
-          </div>
+          <AskAgenda />
         ) : (
           <>
             <div className="flex items-center gap-2 px-4 py-3 border-b border-rule">
@@ -213,6 +217,7 @@ function SearchDialog() {
                 ref={inputRef}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
+                autoFocus
                 placeholder="Cerca negli appunti… (#tag @persona per filtrare)"
                 className="flex-1 bg-transparent outline-none text-base text-ink placeholder:text-ink-soft/70"
                 aria-label="Testo da cercare"

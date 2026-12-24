@@ -3,11 +3,15 @@ import type { JSONContent } from '@tiptap/react';
 import { api, ApiError } from '../lib/api';
 import { drafts, type Draft } from '../lib/drafts';
 import { localDb } from '../lib/local';
+import { mergeDocs, sameDoc } from '../lib/merge';
+import { syncNow } from '../lib/syncNow';
 import { syncStatus } from '../lib/syncStatus';
 import type { Task } from '../lib/types';
 
 const DEBOUNCE_MS = 500;
 const RETRY_MS = 5000;
+/** Controllo degli aggiornamenti da altri dispositivi mentre la pagina è aperta e visibile. */
+const POLL_MS = 30_000;
 const EMPTY_DOC: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
 
 interface PageResponse {
@@ -21,17 +25,34 @@ interface PutResponse {
   tasks: Task[];
 }
 
-/** PUT della pagina; `keepalive` permette di completarlo anche durante la chiusura della scheda. */
-export async function putPage(date: string, json: JSONContent, keepalive = false): Promise<PutResponse | null> {
+/** Ultima versione confermata dal server su questo dispositivo: la "base" dell'unione a tre vie. */
+interface Base {
+  json: JSONContent;
+  updatedAt: string | null;
+}
+
+type PutResult = { ok: true; res: PutResponse | null } | { ok: false; server: Base };
+
+/**
+ * PUT della pagina con la versione di partenza: se un altro dispositivo ha salvato nel frattempo,
+ * il server risponde 409 con la sua versione (nessuna sovrascrittura).
+ * `keepalive` permette di completarlo anche durante la chiusura della scheda.
+ */
+export async function putPage(date: string, json: JSONContent, baseUpdatedAt: string | null, keepalive = false): Promise<PutResult> {
+  const body = JSON.stringify({ contentJson: json, baseUpdatedAt });
   const res = await fetch(`/api/pages/${date}`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contentJson: json }),
-    keepalive: keepalive && JSON.stringify(json).length < 60_000,
+    body,
+    keepalive: keepalive && body.length < 60_000,
   });
+  if (res.status === 409) {
+    const data = (await res.json()) as { contentJson: JSONContent; updatedAt: string | null };
+    return { ok: false, server: { json: data.contentJson, updatedAt: data.updatedAt } };
+  }
   if (!res.ok) throw new Error(`Salvataggio non riuscito (${res.status})`);
-  return res.headers.get('content-type')?.includes('json') ? ((await res.json()) as PutResponse) : null;
+  return { ok: true, res: res.headers.get('content-type')?.includes('json') ? ((await res.json()) as PutResponse) : null };
 }
 
 /** Dopo un salvataggio riuscito la copia locale diventa la versione confermata dal server. */
@@ -40,14 +61,34 @@ function rememberSaved(date: string, json: JSONContent, res: PutResponse | null)
   void localDb()?.pages.put({ date, contentJson: json, updatedAt: res.updatedAt, tasks: res.tasks }).catch(() => {});
 }
 
-/** Svuota la coda di sincronizzazione (pagine scritte offline) — all'avvio e al ritorno online. */
+async function cachedBase(date: string): Promise<Base | null> {
+  const c = await localDb()?.pages.get(date).catch(() => undefined);
+  return c ? { json: c.contentJson, updatedAt: c.updatedAt } : null;
+}
+
+/**
+ * Svuota la coda di sincronizzazione (pagine scritte offline) — all'avvio, al ritorno online e col tasto sync.
+ * Se nel frattempo la pagina è cambiata su un altro dispositivo, si unisce riga per riga invece di sovrascrivere.
+ */
 export async function flushPendingDrafts(except?: string): Promise<void> {
   for (const d of await drafts.pending()) {
     if (d.date === except) continue;
     const key = `page:${d.date}`;
     syncStatus.pending(key);
     try {
-      rememberSaved(d.date, d.json, await putPage(d.date, d.json));
+      let base = await cachedBase(d.date);
+      let json = d.json;
+      for (let attempt = 0; ; attempt++) {
+        const r = await putPage(d.date, json, base?.updatedAt ?? null);
+        if (r.ok) {
+          rememberSaved(d.date, json, r.res);
+          break;
+        }
+        if (attempt >= 3) throw new Error('conflitto persistente');
+        json = mergeDocs(base?.json, json, r.server.json);
+        base = r.server;
+      }
+      // La bozza era stata sostituita da una più nuova mentre si salvava? Resta in coda.
       await drafts.clear(d.date, d.ts);
       syncStatus.done(key);
     } catch {
@@ -70,12 +111,23 @@ export async function prefetchPages(dates: string[]): Promise<void> {
   }
 }
 
+/** Accesso all'editor aperto: leggere il documento e applicarne uno unito senza perdere il cursore. */
+export interface EditorBridge {
+  getJSON(): JSONContent;
+  /** false se in questo momento non si può (composizione IME in corso): si riproverà. */
+  apply(json: JSONContent): boolean;
+}
+
 /**
- * Documento di una giornata, offline-first:
+ * Documento di una giornata, offline-first e multi-dispositivo:
  * 1. mostra subito la bozza in coda o la copia locale (IndexedDB);
  * 2. la allinea con il server appena risponde (se non si è ancora scritto nulla);
- * 3. ogni modifica va subito in coda locale e al server con debounce di 500 ms, con retry.
- * `version` cambia quando il documento viene sostituito da una versione più recente del server.
+ * 3. ogni modifica va subito in coda locale e al server con debounce di 500 ms, con retry;
+ * 4. il salvataggio dichiara la versione di partenza: se un altro dispositivo ha salvato nel frattempo
+ *    si uniscono le due versioni riga per riga — ciò che si sta scrivendo qui non si perde mai;
+ * 5. mentre la pagina è visibile, ogni 30 s, al ritorno sulla scheda e col tasto sync si scaricano
+ *    le modifiche degli altri dispositivi.
+ * `version` cambia quando il documento viene sostituito prima che l'editor sia pronto.
  */
 export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[]) => void) {
   const [initial, setInitial] = useState<JSONContent | null>(null);
@@ -85,9 +137,12 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
   const onTasksRef = useRef(onTasks);
   onTasksRef.current = onTasks;
   const latest = useRef<Draft | null>(null);
+  const base = useRef<Base | null>(null);
+  const editor = useRef<EditorBridge | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const inflight = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
+  const loaded = useRef(false);
   const key = `page:${date}`;
 
   useEffect(() => {
@@ -104,16 +159,20 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     setInitial(null);
     setLoadError(null);
     setOffline(false);
+    latest.current = null;
+    base.current = null;
+    loaded.current = false;
     const db = localDb();
 
     (async () => {
       const [draft, cached] = await Promise.all([drafts.get(date), db?.pages.get(date).catch(() => undefined)]);
       if (!alive) return;
+      if (cached) base.current = { json: cached.contentJson, updatedAt: cached.updatedAt };
       if (draft) {
         latest.current = draft;
         shown = 'draft';
         setInitial(draft.json);
-        schedule(0); // la coda va svuotata appena possibile
+        schedule(0); // la coda va svuotata appena possibile (con unione, se serve)
       } else if (cached) {
         shown = 'cache';
         shownUpdatedAt = cached.updatedAt;
@@ -129,12 +188,20 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
         if (!alive) return;
         if (shown === null) {
           shown = 'server';
+          base.current = { json: page.contentJson, updatedAt: page.updatedAt };
           setInitial(page.contentJson);
-        } else if (shown === 'cache' && page.updatedAt !== shownUpdatedAt && latest.current === null) {
-          // Modificata da un altro dispositivo e qui non si è ancora scritto nulla: si mostra la versione nuova.
-          setInitial(page.contentJson);
-          setVersion((v) => v + 1);
+        } else if (shown === 'cache' && latest.current === null) {
+          base.current = { json: page.contentJson, updatedAt: page.updatedAt };
+          if (page.updatedAt !== shownUpdatedAt) {
+            // Modificata da un altro dispositivo e qui non si è ancora scritto nulla: si mostra la versione nuova.
+            if (!editor.current?.apply(page.contentJson)) {
+              setInitial(page.contentJson);
+              setVersion((v) => v + 1);
+            }
+          }
         }
+        // shown === 'draft': la base resta la copia locale da cui è partita la bozza; il salvataggio unirà.
+        loaded.current = true;
       } catch (e) {
         if (!alive) return;
         if (e instanceof ApiError) {
@@ -147,6 +214,7 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
           shown = 'empty';
           setInitial(EMPTY_DOC);
         }
+        loaded.current = true;
       }
     })();
 
@@ -155,20 +223,56 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     };
   }, [userId, date]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /**
+   * Unisce la versione del server con quella dell'editor e la applica (stesso giro di event loop:
+   * nessuna battuta può infilarsi tra lettura e scrittura). Restituisce il documento risultante,
+   * o null se ora non si può applicare.
+   */
+  const mergeIntoEditor = (server: Base): JSONContent | null => {
+    const ed = editor.current;
+    const localNow = ed?.getJSON() ?? latest.current?.json ?? base.current?.json ?? EMPTY_DOC;
+    const merged = mergeDocs(base.current?.json, localNow, server.json);
+    if (ed && !sameDoc(merged, localNow) && !ed.apply(merged)) return null;
+    base.current = server;
+    return merged;
+  };
+
   const save = useCallback(async () => {
     const snap = latest.current;
     if (!snap) return;
     if (inflight.current) await inflight.current.catch(() => {});
     if (latest.current !== snap) return; // nel frattempo è arrivata una versione più nuova
     syncStatus.pending(key);
-    const p = putPage(date, snap.json);
+    const p = putPage(date, snap.json, base.current?.updatedAt ?? null);
     inflight.current = p.then(
       () => undefined,
       () => undefined, // l'errore è gestito sotto: qui serve solo sapere quando finisce
     );
     try {
-      const res = await p;
+      const r = await p;
+      if (!r.ok) {
+        // Un altro dispositivo ha salvato: si unisce e si risalva subito, sulla sua versione.
+        const merged = mergeIntoEditor(r.server);
+        if (merged === null) {
+          if (mounted.current) schedule(1000);
+          return;
+        }
+        if (sameDoc(merged, r.server.json)) {
+          // Niente da aggiungere: la versione del server contiene già tutto.
+          await drafts.clear(date, snap.ts);
+          if (latest.current === snap) {
+            latest.current = null;
+            syncStatus.done(key);
+          }
+          return;
+        }
+        latest.current = drafts.set(date, merged);
+        if (mounted.current) schedule(0);
+        return;
+      }
+      const res = r.res;
       if (res?.tasks) onTasksRef.current?.(res.tasks);
+      if (res) base.current = { json: snap.json, updatedAt: res.updatedAt };
       rememberSaved(date, snap.json, res);
       await drafts.clear(date, snap.ts);
       setOffline(false);
@@ -191,6 +295,30 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     timer.current = window.setTimeout(() => void save(), ms);
   }
 
+  /** Scarica le modifiche degli altri dispositivi. Con modifiche locali in sospeso ci pensa il salvataggio. */
+  const pull = useCallback(async () => {
+    if (!loaded.current) return;
+    if (latest.current) {
+      window.clearTimeout(timer.current);
+      await save(); // il 409 porta con sé la versione remota e l'unione
+      return;
+    }
+    if (inflight.current) return;
+    const page = await api<PageResponse>(`/api/pages/${date}`);
+    if (!mounted.current) return;
+    onTasksRef.current?.(page.tasks ?? []);
+    if (page.updatedAt === base.current?.updatedAt) return;
+    // Si è iniziato a scrivere durante la richiesta: unirà il salvataggio.
+    if (latest.current || inflight.current) return;
+    const merged = mergeIntoEditor({ json: page.contentJson, updatedAt: page.updatedAt });
+    if (merged === null) return;
+    void localDb()?.pages.put({ date, ...page }).catch(() => {});
+    if (!sameDoc(merged, page.contentJson)) {
+      latest.current = drafts.set(date, merged);
+      schedule(0);
+    }
+  }, [date, save]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const onChange = useCallback(
     (json: JSONContent) => {
       latest.current = drafts.set(date, json);
@@ -200,6 +328,22 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     [date, key], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // Aggiornamenti dagli altri dispositivi: ogni 30 s con la pagina visibile, al ritorno sulla scheda, col tasto sync.
+  useEffect(() => {
+    const quietPull = () => void pull().catch(() => {});
+    const t = window.setInterval(() => document.visibilityState === 'visible' && navigator.onLine && quietPull(), POLL_MS);
+    const onVisible = () => document.visibilityState === 'visible' && quietPull();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', quietPull);
+    const off = syncNow.register(() => pull());
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', quietPull);
+      off();
+    };
+  }, [pull]);
+
   // Flush immediato quando si cambia giorno, si nasconde la scheda o si torna online.
   useEffect(() => {
     const flushNow = (keepalive: boolean) => {
@@ -207,9 +351,12 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
       const snap = latest.current;
       if (!snap) return;
       if (keepalive) {
-        putPage(date, snap.json, true)
-          .then((res) => {
-            rememberSaved(date, snap.json, res);
+        putPage(date, snap.json, base.current?.updatedAt ?? null, true)
+          .then((r) => {
+            // Conflitto mentre la scheda si chiude: la bozza resta in coda e verrà unita alla riapertura.
+            if (!r.ok) return;
+            if (r.res) base.current = { json: snap.json, updatedAt: r.res.updatedAt };
+            rememberSaved(date, snap.json, r.res);
             return drafts.clear(date, snap.ts);
           })
           .catch(() => {});
@@ -228,5 +375,9 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     };
   }, [date, userId, save]);
 
-  return { initial, version, loadError, offline, onChange };
+  const bindEditor = useCallback((bridge: EditorBridge | null) => {
+    editor.current = bridge;
+  }, []);
+
+  return { initial, version, loadError, offline, onChange, bindEditor };
 }

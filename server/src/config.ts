@@ -16,6 +16,29 @@ if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL non impostata (vedi .env.example)');
 }
 
+type AiProvider = 'openai' | 'gemini' | 'ollama';
+
+const AI_DEFAULTS: Record<AiProvider, { url: string; chat: string; embed: string }> = {
+  openai: { url: 'https://api.openai.com/v1', chat: 'gpt-4o-mini', embed: 'text-embedding-3-small' },
+  gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai', chat: 'gemini-2.5-flash', embed: 'gemini-embedding-001' },
+  ollama: { url: 'http://host.docker.internal:11434/v1', chat: 'gemma3:4b', embed: 'bge-m3' },
+};
+
+function aiConfig() {
+  const raw = (process.env.AI_PROVIDER ?? '').trim().toLowerCase();
+  const provider = (Object.hasOwn(AI_DEFAULTS, raw) ? raw : '') as AiProvider | '';
+  const d = provider ? AI_DEFAULTS[provider] : { url: '', chat: '', embed: '' };
+  return {
+    provider,
+    url: (process.env.AI_BASE_URL || d.url).replace(/\/+$/, ''),
+    key: process.env.AI_API_KEY ?? '',
+    chatModel: process.env.AI_CHAT_MODEL || d.chat,
+    embedModel: process.env.AI_EMBED_MODEL || d.embed,
+    /** Valore non riconosciuto in AI_PROVIDER: lo si segnala nei log all'avvio. */
+    invalidProvider: raw && !provider ? raw : '',
+  };
+}
+
 export const config = {
   isProd,
   port: Number(process.env.PORT ?? 3000),
@@ -54,4 +77,10 @@ export const config = {
     key: process.env.WHISPER_API_KEY ?? '',
     model: process.env.WHISPER_MODEL ?? 'whisper-1',
   },
+  /**
+   * "Chiedi alla tua Agenda" (RAG): provider con API compatibile OpenAI (`/embeddings`,
+   * `/chat/completions`). OpenAI, Gemini (endpoint OpenAI-compatibile) e Ollama la offrono tutti.
+   * Senza AI_PROVIDER la tab AI resta disattivata.
+   */
+  ai: aiConfig(),
 } as const;
