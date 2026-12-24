@@ -18,3 +18,21 @@ services:
     # Creare la cartella sull'host con: sudo mkdir -p /srv/agenda/uploads && sudo chown 1000:1000 /srv/agenda/uploads
     volumes:
       - /srv/agenda/uploads:/app/uploads
+
+  # Trascrizione delle note vocali: Whisper locale (Speaches, API compatibile OpenAI), solo CPU.
+  # Nessuna porta pubblicata: l'agenda lo raggiunge sulla rete interna come http://whisper:8000/v1
+  # (nel .env: WHISPER_API_URL=http://whisper:8000/v1, WHISPER_MODEL=Systran/faster-whisper-small).
+  # Facoltativo: l'agenda parte anche se questo servizio è fermo (le note vocali mostrano un avviso).
+  whisper:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    container_name: agenda-whisper
+    restart: unless-stopped
+    environment:
+      # int8: meno RAM e più veloce su CPU, qualità quasi identica.
+      WHISPER__COMPUTE_TYPE: int8
+    # Modelli scaricati: restano tra un aggiornamento e l'altro.
+    volumes:
+      - whisper-models:/home/ubuntu/.cache/huggingface/hub
+
+volumes:
+  whisper-models:

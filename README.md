@@ -136,6 +136,22 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
   - `WHISPER_API_KEY`: chiave, se richiesta;
   - `WHISPER_MODEL` (default `whisper-1`).
   
+  **Whisper locale (gratuito, l'audio non esce di casa)**: il `docker-compose.yml` include il servizio `whisper` ([Speaches](https://github.com/speaches-ai/speaches), solo CPU), raggiungibile dall'agenda sulla rete interna senza porte aperte. Nel `.env`:
+
+  ```
+  WHISPER_API_URL=http://whisper:8000/v1
+  WHISPER_API_KEY=agenda
+  WHISPER_MODEL=Systran/faster-whisper-small
+  ```
+
+  Poi `docker compose up -d` e, la prima volta, si scarica il modello (qualche centinaio di MB, resta nel volume `whisper-models`):
+
+  ```bash
+  docker exec agenda-quotidiana wget -qO- --post-data='' http://whisper:8000/v1/models/Systran/faster-whisper-small
+  ```
+
+  `Systran/faster-whisper-medium` è più preciso ma più lento (2–3 GB di RAM). Se una nota dà *Servizio di trascrizione non raggiungibile*, `docker logs agenda-quotidiana | grep trascrizione` e `docker logs agenda-whisper` dicono perché.
+
   Senza `WHISPER_API_URL` il microfono avvisa che la trascrizione non è attiva. Il microfono richiede HTTPS; se Nginx aggiunge un `Permissions-Policy`, deve consentire `microphone=(self)`.
 - **Schizzi**: dalla matita nella toolbar. Tela a tutta pagina con tre penne, evidenziatore, gomma (cancella il tratto intero), annulla/ripeti (`Cmd/Ctrl+Z`) e *Più spazio*. Con l'Apple Pencil il dito e il palmo non disegnano. Si salvano i tratti (non un'immagine) e il server genera l'SVG; uno schizzo tolto dagli appunti viene eliminato dopo 7 giorni.
 
