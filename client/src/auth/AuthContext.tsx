@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, type User } from '../lib/api';
+import { drafts } from '../lib/drafts';
 
 interface AuthState {
   user: User | null;
@@ -48,10 +49,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    if (user && drafts.pendingDates(user.id).length > 0) {
+      const ok = window.confirm('Alcune modifiche non sono ancora state sincronizzate con il server e andranno perse. Uscire comunque?');
+      if (!ok) return;
+    }
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    // Fase 5: qui verrà chiuso/svuotato anche il DB locale Dexie `agenda_db_<user_id>`.
+    // Privacy: nessun contenuto dell'utente resta sul dispositivo dopo il logout.
+    // (Fase 5: qui verrà svuotato anche il DB locale Dexie `agenda_db_<user_id>`.)
+    if (user) drafts.clearAll(user.id);
     setUser(null);
-  }, []);
+  }, [user]);
 
   return (
     <AuthContext.Provider value={{ user, loading, needsSetup, login, register, logout }}>{children}</AuthContext.Provider>

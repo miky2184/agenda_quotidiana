@@ -1,0 +1,71 @@
+/**
+ * Estrazione dal documento Tiptap/ProseMirror (JSON) di:
+ *  - testo semplice (per la Full-Text Search),
+ *  - #tag e @menzioni normalizzati in minuscolo e deduplicati.
+ * Nel documento resta la grafia originale; qui si normalizza (case-insensitive).
+ * NB: le stesse regex sono in client/src/lib/tags.ts — tenerle allineate.
+ */
+
+// Prefisso: inizio riga, spazio o parentesi/virgolette (evita email come a@b.it e "C#").
+export const TAG_RE = /(?:^|[\s([{"'«“])#([\p{L}\p{N}_][\p{L}\p{N}_-]*)/gu;
+export const MENTION_RE = /(?:^|[\s([{"'«“])@([\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu;
+
+export interface PMNode {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  content?: PMNode[];
+}
+
+const BLOCK_TYPES = new Set(['paragraph', 'heading', 'blockquote', 'codeBlock', 'listItem', 'taskItem', 'horizontalRule']);
+
+function trimEnd(s: string): string {
+  return s.replace(/[._-]+$/u, '');
+}
+
+export function normalizeToken(s: string): string {
+  return trimEnd(s).normalize('NFC').toLocaleLowerCase('it-IT');
+}
+
+export function extractMatches(text: string, re: RegExp): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(re)) {
+    const t = normalizeToken(m[1]!);
+    if (t) out.add(t);
+  }
+  return [...out];
+}
+
+/** Testo del documento: un blocco per riga (paragrafi, titoli, voci di elenco). */
+export function docToText(doc: PMNode): string {
+  const lines: string[] = [];
+  let current = '';
+  const walk = (node: PMNode) => {
+    if (node.type === 'text') {
+      current += node.text ?? '';
+      return;
+    }
+    if (node.type === 'hardBreak') {
+      current += '\n';
+      return;
+    }
+    const isBlock = node.type ? BLOCK_TYPES.has(node.type) : false;
+    if (isBlock && current) {
+      lines.push(current);
+      current = '';
+    }
+    node.content?.forEach(walk);
+    if (isBlock && current) {
+      lines.push(current);
+      current = '';
+    }
+  };
+  walk(doc);
+  if (current) lines.push(current);
+  return lines.map((l) => l.trim()).filter(Boolean).join('\n');
+}
+
+export function extractFromDoc(doc: PMNode): { text: string; tags: string[]; mentions: string[] } {
+  const text = docToText(doc);
+  return { text, tags: extractMatches(text, TAG_RE), mentions: extractMatches(text, MENTION_RE) };
+}

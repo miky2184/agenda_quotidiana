@@ -8,6 +8,9 @@
 @import "@fontsource/lora/400-italic.css";
 @import "@fontsource-variable/inter";
 
+/* Doppia pagina aperta: iPad landscape e desktop. Sotto: colonna singola. */
+@custom-variant spread (@media (min-width: 1024px) and (orientation: landscape));
+
 /* ---------------------------------------------------------------
    Design tokens — temi via data-theme (classic | minimal | dark).
    La Fase 2 completerà switch e fogli (data-paper).
@@ -26,6 +29,8 @@
   --font-display: "Playfair Display", "Lora", Georgia, serif;
   --font-body: "Lora", Georgia, serif;
   --font-ui: "Inter Variable", system-ui, -apple-system, sans-serif;
+  --line: 2rem; /* interlinea del foglio: testo e righe restano allineati */
+  --dot: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 [data-theme="minimal"] {
   --paper: #ffffff;
@@ -146,3 +151,139 @@ body {
 }
 .btn-ghost:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
 }
+
+/* ---------------------------------------------------------------
+   Fogli (data-paper sull'<html>): righe, puntini, liscio — CSS puro.
+   --------------------------------------------------------------- */
+.paper {
+  background-color: var(--paper);
+}
+[data-paper="lined"] .paper,
+.paper-sample[data-sample="lined"] {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--line) - 1px),
+    var(--rule) calc(var(--line) - 1px),
+    var(--rule) var(--line)
+  );
+  background-position: 0 var(--paper-offset, 0);
+}
+[data-paper="dotted"] .paper,
+.paper-sample[data-sample="dotted"] {
+  background-image: radial-gradient(circle, var(--dot) 1.1px, transparent 1.4px);
+  background-size: calc(var(--line) * 0.75) var(--line);
+  background-position: 0 calc(var(--paper-offset, 0px) + var(--line) / 2);
+}
+.paper-sample { background-color: var(--paper); --line: 0.8rem; }
+.paper-sample[data-sample="dotted"] { background-position: 0 0.4rem; }
+
+/* ---------------------------------------------------------------
+   Editor (Tiptap / ProseMirror)
+   --------------------------------------------------------------- */
+.agenda-editor .ProseMirror {
+  outline: none;
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: var(--line);
+  color: var(--ink);
+  min-height: calc(var(--line) * 12);
+  padding-bottom: calc(var(--line) * 4);
+  word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.agenda-editor .ProseMirror > * + * { margin-top: 0; }
+.agenda-editor p { margin: 0; }
+.agenda-editor h1, .agenda-editor h2, .agenda-editor h3 {
+  font-family: var(--font-display);
+  color: var(--accent);
+  margin: 0;
+  font-weight: 600;
+}
+.agenda-editor h1 { font-size: 1.6rem; line-height: calc(var(--line) * 2); }
+.agenda-editor h2 { font-size: 1.3rem; line-height: var(--line); }
+.agenda-editor h3 { font-size: 1.1rem; line-height: var(--line); font-style: italic; }
+.agenda-editor ul, .agenda-editor ol { margin: 0; padding-left: 1.4rem; }
+.agenda-editor ul { list-style: disc; }
+.agenda-editor ol { list-style: decimal; }
+.agenda-editor li::marker { color: var(--accent); }
+.agenda-editor ul[data-type="taskList"] { list-style: none; padding-left: 0.1rem; }
+.agenda-editor ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 0.55rem; }
+.agenda-editor ul[data-type="taskList"] li > label { flex: none; height: var(--line); display: flex; align-items: center; user-select: none; }
+.agenda-editor ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.agenda-editor ul[data-type="taskList"] input[type="checkbox"] {
+  width: 1rem; height: 1rem; accent-color: var(--accent); cursor: pointer;
+}
+.agenda-editor ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--ink-soft); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-soft) 60%, transparent); }
+.agenda-editor blockquote { border-left: 2px solid var(--accent); padding-left: 0.85rem; font-style: italic; color: var(--ink-soft); }
+.agenda-editor code { font-size: 0.88em; background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 4px; padding: 0.05rem 0.3rem; }
+.agenda-editor pre { background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 8px; padding: 0 0.8rem; font-size: 0.9rem; }
+.agenda-editor hr { border: none; height: var(--line); position: relative; }
+.agenda-editor hr::after { content: "◆"; position: absolute; inset: 0; text-align: center; color: var(--accent); font-size: 0.5rem; line-height: var(--line); }
+.agenda-editor a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.agenda-editor strong { font-weight: 700; }
+.agenda-editor .time-stamp { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+.agenda-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--ink-soft);
+  opacity: 0.7;
+  font-style: italic;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+/* #tag e @menzioni: decorazioni (la grafia originale resta nel testo) */
+.tag-chip {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 4px;
+  padding: 0 0.15em;
+  cursor: pointer;
+}
+.mention-chip {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.suggest-active { color: var(--accent); text-decoration: underline dotted; }
+
+/* Menu di autocomplete (#tag, @persona) */
+.suggest-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 12rem;
+  max-width: 18rem;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.3);
+  padding: 0.3rem;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+}
+.suggest-menu button {
+  display: flex; width: 100%; justify-content: space-between; gap: 1rem;
+  text-align: left; padding: 0.4rem 0.6rem; border-radius: 6px; color: var(--ink);
+}
+.suggest-menu button[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.suggest-menu .uses { color: var(--ink-soft); font-size: 0.75rem; }
+.suggest-menu .empty { padding: 0.4rem 0.6rem; color: var(--ink-soft); font-style: italic; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+/* Dorso del libro aperto (solo doppia pagina) */
+@media (min-width: 1024px) and (orientation: landscape) {
+  .spine-left { background-image: linear-gradient(to left, rgba(60, 40, 20, 0.09), transparent 28px); }
+  .spine-right { box-shadow: inset 18px 0 22px -18px rgba(60, 40, 20, 0.22), 0 12px 32px -12px rgba(60, 40, 20, 0.25); }
+  [data-theme="dark"] .spine-left { background-image: linear-gradient(to left, rgba(0, 0, 0, 0.35), transparent 28px); }
+}
+
+/* Cambio pagina: leggera dissolvenza */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.page-in { animation: page-in 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }

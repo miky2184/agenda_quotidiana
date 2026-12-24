@@ -12,6 +12,17 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/icons/icon-64.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Agenda Quotidiana</title>
+    <script>
+      // Applica subito l'ultimo tema usato (evita il "flash" prima del caricamento delle impostazioni).
+      try {
+        var t = JSON.parse(localStorage.getItem('agenda:appearance') || '{}');
+        var r = document.documentElement;
+        if (t.theme) r.dataset.theme = t.theme;
+        if (t.paper) r.dataset.paper = t.paper;
+        var frames = { classic: '#EDE8DF', minimal: '#F4F5F7', dark: '#121214' };
+        if (t.theme && frames[t.theme]) document.querySelector('meta[name=theme-color]').content = frames[t.theme];
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
