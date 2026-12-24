@@ -40,3 +40,27 @@ export interface CalendarFeed {
   color: string;
   lastSyncedAt: string | null;
 }
+
+export interface PMNode {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+  content?: PMNode[];
+}
+
+export interface QuotedBlock {
+  blockId: string | null;
+  node: PMNode;
+  checked?: boolean;
+}
+
+export interface PageQuote {
+  date: string;
+  blocks: QuotedBlock[];
+}
+
+export interface PageMemory {
+  backlinks: PageQuote[];
+  onThisDay: Array<{ date: string; snippet: string }>;
+}

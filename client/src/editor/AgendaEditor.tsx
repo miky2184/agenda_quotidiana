@@ -8,6 +8,7 @@ import { TimeStamp } from './extensions/TimeStamp';
 import { TagHighlight } from './extensions/TagHighlight';
 import { TagSuggestion } from './extensions/TagSuggestion';
 import { TodoBadge } from './extensions/TodoBadge';
+import { DateLinkSuggestion } from './extensions/DateLinkSuggestion';
 
 interface Props {
   content: JSONContent;
@@ -32,12 +33,13 @@ export function AgendaEditor({ content, onChange, onReady, onFocusChange }: Prop
         nested: true,
         a11y: { checkboxLabel: (node, checked) => `${checked ? 'Completata' : 'Da fare'}: ${node.textContent || 'voce senza testo'}` },
       }),
-      Placeholder.configure({ placeholder: 'Scrivi qui i tuoi appunti…  #tag · @persone · /ora' }),
+      Placeholder.configure({ placeholder: 'Scrivi qui i tuoi appunti…  #tag · @persone · [[data · /ora' }),
       BlockId,
       TimeStamp,
       TagHighlight,
       TagSuggestion,
       TodoBadge,
+      DateLinkSuggestion,
     ],
     content,
     autofocus: false,

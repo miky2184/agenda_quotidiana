@@ -7,7 +7,7 @@ import { todayISO } from '../lib/dates';
 export function PageShell({ title, back, children, wide }: { title: ReactNode; back?: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className="min-h-dvh pb-10">
-      <header className="flex items-center gap-2 px-3 sm:px-5 h-14">
+      <header className="no-print flex items-center gap-2 px-3 sm:px-5 h-14">
         <Link to={back ?? `/day/${todayISO()}`} className="btn-ghost" aria-label="Indietro"><ArrowLeft size={20} /></Link>
         <h1 className="font-display text-xl">{title}</h1>
       </header>

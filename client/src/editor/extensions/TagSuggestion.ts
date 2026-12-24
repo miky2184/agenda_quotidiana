@@ -25,12 +25,18 @@ async function fetchItems(kind: Kind, query: string): Promise<Item[]> {
   return items;
 }
 
+interface MenuOptions<T> {
+  empty: string;
+  label: (item: T) => string;
+  hint: (item: T) => string;
+}
+
 /** Menu leggero in DOM puro (nessun re-render React durante la digitazione). */
-function createMenu(sigil: string) {
+export function createMenu<T>({ empty: emptyText, label: labelOf, hint: hintOf }: MenuOptions<T>) {
   let el: HTMLDivElement | null = null;
-  let items: Item[] = [];
+  let items: T[] = [];
   let selected = 0;
-  let pick: ((item: Item) => void) | null = null;
+  let pick: ((item: T) => void) | null = null;
 
   const render = () => {
     if (!el) return;
@@ -39,7 +45,7 @@ function createMenu(sigil: string) {
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = sigil === '#' ? 'Scrivi un tag…' : 'Scrivi un nome…';
+      empty.textContent = emptyText;
       el.append(empty);
       return;
     }
@@ -49,10 +55,10 @@ function createMenu(sigil: string) {
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', String(i === selected));
       const label = document.createElement('span');
-      label.textContent = `${sigil}${item.value}`;
+      label.textContent = labelOf(item);
       const uses = document.createElement('span');
       uses.className = 'uses';
-      uses.textContent = item.isNew ? 'nuovo' : String(item.uses);
+      uses.textContent = hintOf(item);
       b.append(label, uses);
       b.addEventListener('mousedown', (e) => {
         e.preventDefault();
@@ -73,13 +79,13 @@ function createMenu(sigil: string) {
   };
 
   return {
-    onStart(props: SuggestionProps<Item>) {
+    onStart(props: SuggestionProps<T>) {
       el = document.createElement('div');
       el.className = 'suggest-menu';
       document.body.append(el);
       this.onUpdate(props);
     },
-    onUpdate(props: SuggestionProps<Item>) {
+    onUpdate(props: SuggestionProps<T>) {
       items = props.items;
       selected = 0;
       pick = (item) => props.command(item);
@@ -124,7 +130,12 @@ function suggestionPlugin(editor: import('@tiptap/core').Editor, kind: Kind) {
     command: ({ editor, range, props }) => {
       editor.chain().focus().insertContentAt(range, `${sigil}${props.value} `).run();
     },
-    render: () => createMenu(sigil),
+    render: () =>
+      createMenu<Item>({
+        empty: kind === 'tag' ? 'Scrivi un tag…' : 'Scrivi un nome…',
+        label: (i) => `${sigil}${i.value}`,
+        hint: (i) => (i.isNew ? 'nuovo' : String(i.uses)),
+      }),
   });
 }
 
