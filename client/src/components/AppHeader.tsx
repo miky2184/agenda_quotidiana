@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { CalendarDays, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, RefreshCw, Search, Settings } from 'lucide-react';
+import { CalendarDays, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, RefreshCw, Search, Settings, ShoppingBasket } from 'lucide-react';
 import { useOnline, useSyncState } from '../lib/syncStatus';
 import { syncNow, useSyncRunning } from '../lib/syncNow';
 import { searchStore } from '../lib/searchStore';
@@ -50,6 +50,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: '/library', label: 'Libreria', icon: <Library size={19} /> },
   { to: '/todos', label: 'To-Do & Promemoria', icon: <ListTodo size={19} /> },
+  { to: '/lists', label: 'Liste', icon: <ShoppingBasket size={19} /> },
   { to: '/dossier', label: 'Dossier', icon: <FolderOpen size={19} /> },
 ];
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -58,7 +59,7 @@ const PRINT_LABEL = `Stampa (${isMac ? '⌘' : 'Ctrl+'}P)`;
 
 /**
  * Header compatto. Sinistra: navigazione giorni (passata da DayPage).
- * Destra: Libreria, To-Do, Dossier, Calendario, Ricerca, Stampa, Impostazioni, stato sync.
+ * Destra: Libreria, To-Do, Liste, Dossier, Calendario, Ricerca, Stampa, Impostazioni, stato sync.
  */
 export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
   const navigate = useNavigate();
