@@ -208,6 +208,37 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(admin, 'GET', '/api/overview?from=2026-12-27&to=2026-12-21')).statusCode).toBe(400);
   });
 
+  it('amministrazione: solo per l\'amministratore, con stato, backup e manutenzione', async () => {
+    expect((await call(anna, 'GET', '/api/admin/status')).statusCode).toBe(403);
+    expect((await call(anna, 'POST', '/api/admin/maintenance/sessions')).statusCode).toBe(403);
+    expect((await call('', 'GET', '/api/admin/backups')).statusCode).toBe(401);
+
+    const status = await call(admin, 'GET', '/api/admin/status?fresh=1');
+    expect(status.statusCode).toBe(200);
+    const s = status.json();
+    expect(s.database.counts).toMatchObject({ users: 2, photos: 1 });
+    expect(s.storage.uploads.files).toBeGreaterThanOrEqual(1);
+    expect(s.services.ai.configured).toBe(false);
+    expect(s.sessions.active).toBeGreaterThanOrEqual(2);
+    // Niente contenuti delle agende né URL dei calendari.
+    expect(status.body).not.toContain('lasagne');
+    expect(status.body).not.toContain('icalUrl');
+
+    expect((await call(admin, 'GET', '/api/admin/backups')).json()).toEqual({ configured: false });
+
+    const preview = await call(admin, 'GET', '/api/admin/maintenance/orphans');
+    expect(preview.json()).toMatchObject({ files: 0, bytes: 0 });
+    for (const action of ['orphans', 'sessions', 'sketches']) {
+      const res = await call(admin, 'POST', `/api/admin/maintenance/${action}`);
+      expect(res.statusCode, action).toBe(200);
+      expect(res.json().message).toBeTruthy();
+    }
+    expect((await call(admin, 'POST', '/api/admin/maintenance/ai-index')).statusCode).toBe(409);
+    expect((await call(admin, 'POST', '/api/admin/maintenance/formatta-tutto')).statusCode).toBe(404);
+    // La foto caricata prima è ancora lì.
+    expect((await call(admin, 'GET', `/api/attachments?date=${DATE}`)).json().items).toHaveLength(1);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

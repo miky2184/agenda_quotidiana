@@ -10,6 +10,8 @@
 
 /* Doppia pagina aperta: iPad landscape e desktop. Sotto: colonna singola. */
 @custom-variant spread (@media (min-width: 1024px) and (orientation: landscape));
+/* dark: segue il tema scelto nelle Impostazioni, non quello del sistema. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ---------------------------------------------------------------
    Design tokens — temi via data-theme (classic | minimal | dark).

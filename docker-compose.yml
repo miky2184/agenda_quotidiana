@@ -8,6 +8,8 @@ services:
     environment:
       NODE_ENV: production
       UPLOADS_DIR: /app/uploads
+      # Cartella dei backup notturni (deploy/backup.sh), letta in sola lettura dalla dashboard /admin.
+      BACKUP_DIR: /backups
     # Esposto solo in locale: il traffico pubblico passa da Nginx (:5443, TLS Let's Encrypt).
     ports:
       - "127.0.0.1:3000:3000"
@@ -18,6 +20,7 @@ services:
     # Creare la cartella sull'host con: sudo mkdir -p /srv/agenda/uploads && sudo chown 1000:1000 /srv/agenda/uploads
     volumes:
       - /srv/agenda/uploads:/app/uploads
+      - /srv/agenda/backups:/backups:ro
 
   # Trascrizione delle note vocali: Whisper locale (Speaches, API compatibile OpenAI), solo CPU.
   # Nessuna porta pubblicata: l'agenda lo raggiunge sulla rete interna come http://whisper:8000/v1

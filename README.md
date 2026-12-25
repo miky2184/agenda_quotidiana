@@ -126,6 +126,9 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET | `/api/places/search?q=` · `/api/places/nearby?lat=&lon=` | ricerca su OpenStreetMap (Photon) / posti vicini alla posizione |
 | GET/PATCH/DELETE | `/api/places/:id` | scheda con i paragrafi dei giorni in cui compare / rinomina / togli |
 | GET | `/api/ai/status` | AI attiva? giorni indicizzati e in attesa |
+| GET | `/api/admin/status?fresh=1` | solo amministratore: versione, database (dimensione, conteggi, tabelle), spazio occupato e disco, servizi (AI, trascrizione, notifiche, email, OCR), sessioni, calendari con errori |
+| GET | `/api/admin/backups` | solo amministratore: ultimo backup notturno e storico, letti da `BACKUP_DIR` |
+| GET/POST | `/api/admin/maintenance/orphans` · `/api/admin/maintenance/:action` | solo amministratore: anteprima delle foto orfane / manutenzione (`orphans`, `calendars`, `ai-index`, `sessions`, `sketches`) |
 | POST | `/api/ai/ask` | domanda (`{question, history?}`) → risposta in streaming NDJSON: `sources`, `delta`…, `done` / `error` |
 
 ### Variabili opzionali (Fase 3)
@@ -143,6 +146,17 @@ Dal selettore **Giorno · Settimana · Mese** nell'intestazione (da tablet in su
 - **Mese** (`/month/AAAA-MM`): griglia da lunedì a domenica con le prime voci di ogni giorno; sul telefono pallini colorati. Toccando un giorno lo si vede per intero nel riquadro accanto (sotto, su iPhone); doppio clic apre la pagina.
 - Le righe **#privato** non compaiono nelle anteprime: la panoramica si guarda di sfuggita, anche su un tablet condiviso. Restano visibili nella pagina del giorno.
 - Si sfoglia con le frecce, con **← →** da tastiera (**T** torna a oggi) o con uno swipe; **⌘/Ctrl+P** propone la stampa della settimana o del mese aperti. Offline si vede l'ultima copia salvata sul dispositivo.
+
+## Amministrazione
+
+In *Impostazioni → Amministrazione* (`/admin`, solo per l'amministratore) una pagina riassume lo stato dell'agenda, con un semaforo per backup, disco, calendari, AI e trascrizione. Mostra solo numeri e stati: mai il contenuto delle agende dei familiari né gli indirizzi dei loro calendari.
+
+- **Backup**: data e dimensione dell'ultimo backup notturno, se è verificato (`SHA256SUMS`), quanti file contiene e lo storico recente. Verde entro 30 ore, giallo fino a 3 giorni, rosso oltre o se manca il dump. Serve la cartella dei backup montata in sola lettura: il `docker-compose.yml` monta `/srv/agenda/backups` su `/backups` e imposta `BACKUP_DIR=/backups`.
+- **Sistema**: versione, avvio, database (dimensione, righe per tipo di contenuto, tabelle più grandi), spazio di foto e schizzi e spazio libero sul disco, sessioni attive.
+- **Servizi**: AI (provider, giorni indicizzati e in attesa), Whisper raggiungibile, notifiche push (dispositivi registrati), email, OCR in coda o falliti; **calendari** con l'ultima sincronizzazione e l'ultimo errore (es. URL scaduto).
+- **Manutenzione**: elimina le foto orfane (file senza più una riga nel database, più vecchi di un'ora: prima mostra quante sono e quanto occupano), sincronizza subito tutti i calendari, ricostruisce l'indice dell'AI, cancella le sessioni scadute e le bozze di schizzi abbandonate. Ogni operazione resta nel log del server.
+
+La migrazione `0007` aggiunge ai calendari le colonne dell'ultimo errore: parte da sola all'avvio.
 
 ## PWA e offline
 
@@ -329,7 +343,7 @@ KEEP_MONTHS=12
 OFFSITE_DIR=/media/backup-usb/agenda
 ```
 
-`systemctl list-timers agenda-backup` mostra la prossima esecuzione; `/srv/agenda/backups/ULTIMO_BACKUP` contiene la data dell'ultimo riuscito. Il file `.env` non è incluso: salvane una copia a parte, una volta.
+Lo stato dell'ultimo backup si vede anche in *Impostazioni → Amministrazione*. `systemctl list-timers agenda-backup` mostra la prossima esecuzione; `/srv/agenda/backups/ULTIMO_BACKUP` contiene la data dell'ultimo riuscito. Il file `.env` non è incluso: salvane una copia a parte, una volta.
 
 **Ripristino** (es. da `2026-12-25_0315`):
 

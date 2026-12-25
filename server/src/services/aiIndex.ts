@@ -299,6 +299,25 @@ export async function indexCounts(userId: string): Promise<{ indexed: number; pe
 
 export const lastIndexError = () => lastError;
 
+/** Giornate indicizzate e in attesa, di tutti gli utenti (dashboard admin). */
+export async function indexCountsAll(): Promise<{ indexed: number; pending: number } | null> {
+  if (!vectorReady) return null;
+  const [r] = await sql<{ indexed: number; pending: number }[]>`
+    SELECT count(*) FILTER (WHERE s.page_date IS NOT NULL AND s.indexed_at >= p.updated_at AND s.model = ${config.ai.embedModel})::int AS indexed,
+           count(*) FILTER (WHERE s.page_date IS NULL OR s.indexed_at < p.updated_at OR s.model <> ${config.ai.embedModel})::int AS pending
+    FROM daily_pages p
+    LEFT JOIN ai_index_state s ON s.user_id = p.user_id AND s.page_date = p.page_date`;
+  return r ?? { indexed: 0, pending: 0 };
+}
+
+/** Ricostruzione completa dell'indice (dashboard admin): tutte le giornate tornano in coda. */
+export async function resetAiIndex(): Promise<number | null> {
+  if (!vectorReady) return null;
+  const rows = await sql`DELETE FROM ai_index_state`;
+  kickAiIndex();
+  return rows.count;
+}
+
 // --- Ricerca -------------------------------------------------------------------
 
 export interface Passage {
