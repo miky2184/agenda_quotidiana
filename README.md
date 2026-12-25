@@ -93,6 +93,8 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | PATCH/DELETE | `/api/calendar/feeds/:id` | nome e colore / rimozione |
 | POST | `/api/calendar/feeds/:id/sync` | sincronizzazione manuale |
 | GET | `/api/library` · `/api/library/:year` | volumi per anno / giorni scritti dell'anno |
+| GET | `/api/overview?from=&to=` | riepilogo di più giorni (max 42) per le viste settimana e mese: prime righe degli appunti (senza #privato), attività, eventi, promemoria con le ricorrenze, meteo salvato, foto e schizzi |
+| GET | `/api/export` | archivio ZIP con tutti i dati dell'utente |
 | GET | `/api/dossier` | indice dei `#tag` e delle `@persone` (giorni, ultima citazione) |
 | GET | `/api/dossier/:kind/:name` | fascicolo: `kind` = `tag` o `mention`, solo i paragrafi che li citano (`?print=1`: senza `#noprint` / `#privato`) |
 | GET | `/api/pages/:date/memory` | backlink `[[data]]` (*Citata il…*) e *In questo giorno* |
@@ -132,6 +134,15 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 - `ALLOW_PRIVATE_URLS=true`: permette feed `.ics` su indirizzi privati o `localhost`. Per default sono bloccati, contro gli abusi di tipo SSRF; serve solo per i test.
 - `TRUST_PROXY_HOPS` (default `1`): quanti proxy stanno davanti all'app (con il solo Nginx è 1). Serve a leggere l'IP vero del client da `X-Forwarded-For` senza fidarsi di valori inventati; `0` se l'app è esposta direttamente.
 - Il server deve poter uscire verso `api.open-meteo.com`, `geocoding-api.open-meteo.com` e gli host dei calendari.
+
+## Viste settimana e mese
+
+Dal selettore **Giorno · Settimana · Mese** nell'intestazione (da tablet in su) o dal calendario dell'intestazione (anche su iPhone).
+
+- **Settimana** (`/week/<lunedì>`): sette riquadri da lunedì a domenica, come un planner, con eventi dei calendari, promemoria (anche le ripetizioni future dei ricorrenti), attività da spuntare e le prime righe degli appunti; l'ottavo riquadro riassume la settimana (attività completate, eventi, giorni scritti).
+- **Mese** (`/month/AAAA-MM`): griglia da lunedì a domenica con le prime voci di ogni giorno; sul telefono pallini colorati. Toccando un giorno lo si vede per intero nel riquadro accanto (sotto, su iPhone); doppio clic apre la pagina.
+- Le righe **#privato** non compaiono nelle anteprime: la panoramica si guarda di sfuggita, anche su un tablet condiviso. Restano visibili nella pagina del giorno.
+- Si sfoglia con le frecce, con **← →** da tastiera (**T** torna a oggi) o con uno swipe; **⌘/Ctrl+P** propone la stampa della settimana o del mese aperti. Offline si vede l'ultima copia salvata sul dispositivo.
 
 ## PWA e offline
 

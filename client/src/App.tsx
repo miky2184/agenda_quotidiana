@@ -14,6 +14,8 @@ import { drafts } from './lib/drafts';
 import { syncNow } from './lib/syncNow';
 
 // La pagina del giorno è nel bundle iniziale (si apre in meno di un secondo); il resto si carica al bisogno.
+const WeekPage = lazy(() => import('./pages/WeekPage').then((m) => ({ default: m.WeekPage })));
+const MonthPage = lazy(() => import('./pages/MonthPage').then((m) => ({ default: m.MonthPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const LibraryPage = lazy(() => import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })));
 const LibraryYearPage = lazy(() => import('./pages/LibraryYearPage').then((m) => ({ default: m.LibraryYearPage })));
@@ -100,6 +102,10 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <TodayRedirect /> },
       { path: '/day/:date', element: <DayPage /> },
+      { path: '/week/:date', element: <WeekPage /> },
+      { path: '/week', element: <WeekPage /> },
+      { path: '/month/:ym', element: <MonthPage /> },
+      { path: '/month', element: <MonthPage /> },
       { path: '/settings', element: <SettingsPage /> },
       { path: '/library', element: <LibraryPage /> },
       { path: '/library/:year', element: <LibraryYearPage /> },
