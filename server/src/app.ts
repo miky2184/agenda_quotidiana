@@ -28,10 +28,14 @@ import { aiRoutes } from './routes/ai.js';
 import { listRoutes } from './routes/lists.js';
 import { placeRoutes } from './routes/places.js';
 
+const PROXY_HOPS = Math.max(0, Number(process.env.TRUST_PROXY_HOPS ?? 1) || 0);
+
 export async function buildApp() {
   const app = Fastify({
-    // Dietro Nginx: rispetta X-Forwarded-For / X-Forwarded-Proto (rate-limit per IP reale).
-    trustProxy: true,
+    // Dietro Nginx: si fida di UN solo proxy, cioè dell'ultimo IP di X-Forwarded-For (quello aggiunto
+    // da Nginx). Con `true` varrebbe il primo, che il client può inventare per aggirare i rate-limit.
+    // TRUST_PROXY_HOPS (default 1) = quanti proxy davanti all'app; equivale a `trustProxy: n`.
+    trustProxy: (_addr: string, hop: number) => hop < PROXY_HOPS,
     bodyLimit: 25 * 1024 * 1024,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
   });

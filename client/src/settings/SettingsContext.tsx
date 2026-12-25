@@ -81,8 +81,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback<SettingsState['update']>(async (patch) => {
     // Ottimistico: il cambio di tema è istantaneo, poi si sincronizza col DB.
+    let prev: Settings | null = null;
     setSettings((s) => {
       if (!s) return s;
+      prev = s;
       const next = { ...s, ...patch };
       applyAppearance(next.theme, next.paperStyle);
       return next;
@@ -93,7 +95,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       void localDb()?.cache.put({ key: '/api/settings', data: settings, at: Date.now() }).catch(() => {});
       applyAppearance(settings.theme, settings.paperStyle);
     } catch (e) {
-      console.error(e);
+      // Non salvata: si torna a com'era (altrimenti al prossimo avvio cambierebbe da sola) e si segnala.
+      const back = prev as Settings | null;
+      if (back) {
+        setSettings((s) => (s ? { ...s, ...Object.fromEntries(Object.keys(patch).map((k) => [k, back[k as keyof Settings]])) } : s));
+        applyAppearance(back.theme, back.paperStyle);
+      }
+      throw e;
     }
   }, []);
 

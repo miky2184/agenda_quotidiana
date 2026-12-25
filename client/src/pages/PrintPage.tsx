@@ -59,6 +59,10 @@ function imagesReady(): Promise<void> {
   return Promise.race([all.then(() => undefined), new Promise<void>((r) => setTimeout(r, 15_000))]);
 }
 
+/**
+ * Con `?auto=1` stampa da sola appena i dati sono pronti. `ready` deve valere solo per i dati
+ * dei parametri attuali: subito dopo un cambio di intervallo ci sono ancora quelli vecchi.
+ */
 function useAutoPrint(ready: boolean) {
   const [params, setParams] = useSearchParams();
   const done = useRef(false);
@@ -70,7 +74,11 @@ function useAutoPrint(ready: boolean) {
     };
   }, []);
   useEffect(() => {
-    if (!ready || done.current || params.get('auto') !== '1') return;
+    if (params.get('auto') !== '1') {
+      done.current = false; // una nuova richiesta con auto=1 (es. dalla finestra Stampa) stampa di nuovo
+      return;
+    }
+    if (!ready || done.current) return;
     done.current = true;
     const next = new URLSearchParams(params);
     next.delete('auto');
@@ -127,18 +135,22 @@ export function PrintDaysPage() {
   const photos = params.get('photos') !== '0';
   const skipEmpty = params.get('skipEmpty') !== '0';
   const cover = params.get('cover') === '1' && from !== to;
-  const [data, setData] = useState<PrintData | null>(null);
+  const reqKey = new URLSearchParams({ from, to, events: events ? '1' : '0', tasks: tasks ? '1' : '0', photos: photos ? '1' : '0', skipEmpty: skipEmpty ? '1' : '0' }).toString();
+  const [loaded, setLoaded] = useState<{ key: string; data: PrintData } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const data = loaded?.key === reqKey ? loaded.data : null;
 
   useEffect(() => {
     if (!valid) return;
-    setData(null);
+    let alive = true; // si cambia intervallo prima della risposta: quella vecchia non va mostrata
     setError(null);
-    const q = new URLSearchParams({ from, to, events: events ? '1' : '0', tasks: tasks ? '1' : '0', photos: photos ? '1' : '0', skipEmpty: skipEmpty ? '1' : '0' });
-    api<PrintData>(`/api/print/days?${q}`)
-      .then(setData)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Serve la connessione al server per preparare la stampa.'));
-  }, [valid, from, to, events, tasks, photos, skipEmpty]);
+    api<PrintData>(`/api/print/days?${reqKey}`)
+      .then((d) => alive && setLoaded({ key: reqKey, data: d }))
+      .catch((e) => alive && setError(e instanceof ApiError ? e.message : 'Serve la connessione al server per preparare la stampa.'));
+    return () => {
+      alive = false;
+    };
+  }, [valid, reqKey]);
 
   useTitle(valid ? (from === to ? `Agenda ${from}` : `Agenda ${from} – ${to}`) : 'Stampa');
   useAutoPrint(!!data && data.days.length > 0);
@@ -319,15 +331,22 @@ export function PrintDossierPage() {
   const { kind = '', name = '' } = useParams();
   const valid = kind === 'tag' || kind === 'mention';
   const token = normalizeToken(name);
-  const [data, setData] = useState<{ entries: PageQuote[]; truncated: boolean } | null>(null);
+  const reqKey = `${kind}/${token}`;
+  const [loaded, setLoaded] = useState<{ key: string; data: { entries: PageQuote[]; truncated: boolean } } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const data = loaded?.key === reqKey ? loaded.data : null;
 
   useEffect(() => {
     if (!valid) return;
+    let alive = true;
+    setError(null);
     api<{ entries: PageQuote[]; truncated: boolean }>(`/api/dossier/${kind}/${encodeURIComponent(token)}?print=1`)
-      .then(setData)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Serve la connessione al server per preparare la stampa.'));
-  }, [valid, kind, token]);
+      .then((d) => alive && setLoaded({ key: reqKey, data: d }))
+      .catch((e) => alive && setError(e instanceof ApiError ? e.message : 'Serve la connessione al server per preparare la stampa.'));
+    return () => {
+      alive = false;
+    };
+  }, [valid, kind, token, reqKey]);
 
   const sigil = kind === 'tag' ? '#' : '@';
   useTitle(`Dossier ${sigil}${token}`);

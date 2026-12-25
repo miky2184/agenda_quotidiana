@@ -48,14 +48,15 @@ export function useTagPrefs(): TagPrefs {
 const cache = new Map<string, RegExp | null>();
 
 /**
- * `#tag` di una lista, a inizio riga o dopo uno spazio, non seguito da altre lettere/cifre.
+ * `#tag` di una lista, a inizio riga o dopo uno spazio/parentesi/virgolette, non seguito da lettere, cifre, _ o -
+ * (stessi confini di TAG_RE e di userTags.ts sul server).
  * Gruppi: 1 = spazio iniziale, 2 = il tag con "#".
  */
 export function tagRegex(tags: readonly string[], global = false): RegExp | null {
   const k = `${global ? 'g' : ''}|${tags.join('|')}`;
   if (cache.has(k)) return cache.get(k)!;
   const safe = tags.filter((t) => TAG_NAME_RE.test(t));
-  const re = safe.length ? new RegExp(`(^|\\s)(#(?:${safe.join('|')}))(?![\\p{L}\\p{N}_])`, global ? 'giu' : 'iu') : null;
+  const re = safe.length ? new RegExp(`(^|[\\s([{"'«“])(#(?:${safe.join('|')}))(?![\\p{L}\\p{N}_-])`, global ? 'giu' : 'iu') : null;
   if (cache.size > 200) cache.clear();
   cache.set(k, re);
   return re;

@@ -185,9 +185,15 @@ function Dialog({ preset }: { preset: PrintPreset }) {
         )}
 
         <p className="mt-4 text-xs text-ink-soft">
-          Le righe con {hidden.map((t, i) => (
-            <span key={t}>{i > 0 && (i === hidden.length - 1 ? ' o ' : ', ')}<span className="tag-chip">#{t}</span></span>
-          ))}, e le foto e gli schizzi segnati «non stampare», non vengono mai stampati.
+          {hidden.length > 0 ? (
+            <>
+              Le righe con {hidden.map((t, i) => (
+                <span key={t}>{i > 0 && (i === hidden.length - 1 ? ' o ' : ', ')}<span className="tag-chip">#{t}</span></span>
+              ))}, e le foto e gli schizzi segnati «non stampare», non vengono mai stampati.
+            </>
+          ) : (
+            'Le foto e gli schizzi segnati «non stampare» non vengono mai stampati.'
+          )}
         </p>
 
         {invalid && <p className="mt-3 text-xs text-danger" role="alert">Scegli un intervallo valido.</p>}

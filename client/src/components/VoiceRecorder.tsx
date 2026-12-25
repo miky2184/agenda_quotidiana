@@ -44,8 +44,11 @@ export function VoiceRecorder({ onText, onClose }: Props) {
       setError(null);
       try {
         const text = await transcribe(audio);
+        // Annullato o chiuso durante la trascrizione: il testo non va inserito.
+        if (cancelled.current) return;
         onTextRef.current(text, startedAt.current);
       } catch (e) {
+        if (cancelled.current) return;
         setError(e instanceof ApiError ? e.message : 'Trascrizione non riuscita');
         setPhase('error');
       }

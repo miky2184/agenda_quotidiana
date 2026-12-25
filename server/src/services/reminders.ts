@@ -53,7 +53,14 @@ async function sendFallback(userId: string, text: string, log: FastifyBaseLogger
   return ok;
 }
 
-const fmtWhen = new Intl.DateTimeFormat('it-IT', { timeZone: process.env.APP_TIMEZONE ?? 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' });
+const fmtWhen = new Intl.DateTimeFormat('it-IT', {
+  timeZone: process.env.APP_TIMEZONE ?? 'Europe/Rome',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 async function deliver(r: Due, log: FastifyBaseLogger): Promise<void> {
   const url = `/day/${r.pageDate}`;
@@ -61,7 +68,8 @@ async function deliver(r: Due, log: FastifyBaseLogger): Promise<void> {
   // Riserva: sempre per i promemoria importanti, e comunque se nessun dispositivo ha ricevuto la push.
   if (r.critical || delivered === 0) {
     const base = process.env.PUBLIC_URL?.replace(/\/$/, '');
-    const text = `🔔 ${r.title}\n${fmtWhen.format(new Date(`${r.pageDate}T12:00:00Z`))}${base ? `\n${base}${url}` : ''}`;
+    // L'occorrenza che si sta inviando (r è letto prima dell'avanzamento), non il giorno di creazione.
+    const text = `🔔 ${r.title}\n${fmtWhen.format(r.nextTriggerAt)}${base ? `\n${base}${url}` : ''}`;
     const ok = await sendFallback(r.userId, text, log);
     if (!delivered && !ok) log.warn({ reminder: r.id }, 'Promemoria senza alcun canale di consegna (nessun dispositivo push né riserva)');
   }

@@ -122,6 +122,13 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: 'Il promemoria è scaduto: scegli una nuova data' });
       }
       set.isActive = d.isActive;
+    } else if (d.isActive === false) {
+      // Nuova data ma sospeso: la pianificazione non deve riattivarlo.
+      set.isActive = false;
+    }
+    if (!Object.keys(set).length) {
+      const [unchanged] = await db.select(reminderColumns).from(reminders).where(and(eq(reminders.id, req.params.id), eq(reminders.userId, userId)));
+      return { reminder: unchanged };
     }
     const [reminder] = await db
       .update(reminders)

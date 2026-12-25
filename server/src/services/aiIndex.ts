@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { sql } from '../db/client.js';
 import { aiConfigured, embed, EMBED_DIM, AiError } from './ai.js';
 import { DEFAULT_TAGS, getUserTags, hasTag } from '../lib/userTags.js';
+import { textBlocks, type PMNode } from '../lib/extract.js';
 
 /**
  * Indice semantico per "Chiedi alla tua Agenda".
@@ -176,14 +177,24 @@ export async function markAiDirty(userId: string, date: string): Promise<void> {
 interface DirtyPage {
   user_id: string;
   date: string;
-  content_text: string;
+  content_json: PMNode;
   updated_at: string;
+}
+
+/**
+ * Testo della pagina per l'AI: un paragrafo per riga. Gli a capo dentro un paragrafo (Maiusc+Invio)
+ * diventano spazi, così un tag privato esclude tutto il paragrafo, come in stampa.
+ */
+export function aiText(doc: PMNode): string {
+  return textBlocks(doc)
+    .map((b) => b.text.replace(/\s*\n\s*/g, ' '))
+    .join('\n');
 }
 
 async function nextDirtyPages(limit: number): Promise<DirtyPage[]> {
   // Le pagine toccate negli ultimi 15 s aspettano: durante la scrittura l'autosave è continuo.
   return sql<DirtyPage[]>`
-    SELECT p.user_id, p.page_date::text AS date, p.content_text, p.updated_at::text AS updated_at
+    SELECT p.user_id, p.page_date::text AS date, p.content_json, p.updated_at::text AS updated_at
     FROM daily_pages p
     LEFT JOIN ai_index_state s ON s.user_id = p.user_id AND s.page_date = p.page_date
     WHERE (s.page_date IS NULL OR s.indexed_at < p.updated_at OR s.model <> ${config.ai.embedModel})
@@ -200,7 +211,7 @@ async function indexPages(pages: DirtyPage[]): Promise<void> {
       WHERE user_id = ${p.user_id} AND page_date = ${p.date} ORDER BY created_at`;
     const chunks = buildChunks(
       p.date,
-      p.content_text,
+      aiText(p.content_json),
       photos.map((r) => ({ id: r.id, caption: r.caption, ocrText: r.ocr_text })),
       (await getUserTags(p.user_id)).private,
     ).map((c, i) => ({ ...c, index: i, hash: hashChunk(c) }));

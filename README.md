@@ -116,6 +116,7 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 
 - `APP_TIMEZONE` (default `Europe/Rome`): fuso usato per "oggi", per il meteo e per gli eventi di tutto il giorno.
 - `ALLOW_PRIVATE_URLS=true`: permette feed `.ics` su indirizzi privati o `localhost`. Per default sono bloccati, contro gli abusi di tipo SSRF; serve solo per i test.
+- `TRUST_PROXY_HOPS` (default `1`): quanti proxy stanno davanti all'app (con il solo Nginx è 1). Serve a leggere l'IP vero del client da `X-Forwarded-For` senza fidarsi di valori inventati; `0` se l'app è esposta direttamente.
 - Il server deve poter uscire verso `api.open-meteo.com`, `geocoding-api.open-meteo.com` e gli host dei calendari.
 
 ## PWA e offline

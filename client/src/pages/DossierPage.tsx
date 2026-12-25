@@ -6,6 +6,7 @@ import { BlockView } from '../components/BlockView';
 import { useCachedApi } from '../lib/cache';
 import type { PageQuote } from '../lib/types';
 import { normalizeToken } from '../lib/tags';
+import { useTagPrefs } from '../lib/tagPrefs';
 import { printStore } from '../lib/printStore';
 import { parseISODate, weekdayName } from '../lib/dates';
 
@@ -23,9 +24,11 @@ const full = (iso: string) => fmtFull.format(parseISODate(iso)!);
 export function DossierIndexPage() {
   const { data, error } = useCachedApi<{ tags: IndexItem[]; mentions: IndexItem[] }>('/api/dossier');
   const [q, setQ] = useState('');
+  const { todo } = useTagPrefs();
 
   const term = normalizeToken(q.replace(/^[#@]/, ''));
-  const filter = (list: IndexItem[]) => list.filter((i) => i.name.includes(term) && i.name !== 'todo');
+  // I tag delle attività (#todo, #dafare…) non sono argomenti: fuori dall'indice.
+  const filter = (list: IndexItem[]) => list.filter((i) => i.name.includes(term) && !todo.includes(i.name));
 
   return (
     <PageShell title="Dossier">

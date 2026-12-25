@@ -101,8 +101,10 @@ function SearchDialog() {
     sessionStorage.setItem('agenda:last-search', q);
     const term = q.trim();
     if (!term) {
+      ++seq.current; // una ricerca ancora in corso non deve riempire il campo vuoto
       setRes(null);
       setError(null);
+      setLoading(false);
       return;
     }
     const id = ++seq.current;

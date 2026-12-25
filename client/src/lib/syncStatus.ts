@@ -31,6 +31,12 @@ export const syncStatus = {
     errorKeys.add(key);
     recompute();
   },
+  /** Logout: le chiavi in sospeso dell'utente precedente non valgono più. */
+  reset() {
+    pendingKeys.clear();
+    errorKeys.clear();
+    recompute();
+  },
   get: () => state,
   hasUnsynced: () => pendingKeys.size + errorKeys.size > 0,
   subscribe(l: () => void) {
