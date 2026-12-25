@@ -14,6 +14,7 @@ Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 - Fase 8: foto del giorno (iPhone HEIC/JPEG, trascinamento o fotocamera) ridimensionate da `sharp` senza metadati EXIF/GPS, galleria polaroid con didascalia, lightbox e OCR italiano offline in background (`tesseract.js`) cercabile da `Cmd/Ctrl+K`; nota vocale trascritta in italiano e aggiunta agli appunti come `**HH:MM —** testo`; blocco schizzo per Apple Pencil (pressione, palm rejection, evidenziatore, gomma, annulla/ripeti) salvato come tratti e reso in SVG dal server; flag *non stampare* su foto e schizzi.
 - Fase 9: *Chiedi alla tua Agenda* nella modale `Cmd/Ctrl+K`: domande in linguaggio naturale su tutti gli anni, risposta in streaming basata solo sui propri appunti (e sul testo delle foto) con le date citate cliccabili; ricerca semantica `pgvector` filtrata per `user_id`, indicizzazione incrementale in background; provider configurabile OpenAI / Gemini / Ollama; le righe `#privato` non vengono mai inviate all'AI.
 - Liste condivise (`/lists`, oltre il PRD): spesa, desideri e altre liste indipendenti dai giorni, condivisibili con altri membri della famiglia; voci con quantità e nota, spunta visibile a tutti, *Svuota presi*; un `#tag` personale porta le righe degli appunti nella lista.
+- Luoghi (`/places`, oltre il PRD): tasto 📍 nell'editor per inserire cinema, teatri, ristoranti o indirizzi cercati su OpenStreetMap o vicini alla posizione attuale; luoghi personali memorizzati, aperti in Apple Mappe / Google Maps, con l'elenco dei giorni in cui compaiono.
 
 ## Struttura
 
@@ -105,6 +106,9 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | PUT | `/api/lists/:id/members` · `/api/lists/:id/tag` · POST `/api/lists/:id/leave` | condivisione `{userIds}` / tag personale `{tag}` / lascia la lista |
 | POST | `/api/lists/:id/items` · `/api/lists/:id/clear-checked` | nuova voce `{title, quantity?, note?}` / svuota i presi |
 | PATCH/DELETE | `/api/lists/:id/items/:itemId` | modifica o spunta / elimina |
+| GET | `/api/places` · POST `/api/places` | luoghi memorizzati (giorni, ultima volta) / memorizza un luogo scelto `{name, address?, category?, lat?, lon?, sourceRef?}` |
+| GET | `/api/places/search?q=` · `/api/places/nearby?lat=&lon=` | ricerca su OpenStreetMap (Photon) / posti vicini alla posizione |
+| GET/PATCH/DELETE | `/api/places/:id` | scheda con i paragrafi dei giorni in cui compare / rinomina / togli |
 | GET | `/api/ai/status` | AI attiva? giorni indicizzati e in attesa |
 | POST | `/api/ai/ask` | domanda (`{question, history?}`) → risposta in streaming NDJSON: `sources`, `delta`…, `done` / `error` |
 
@@ -155,6 +159,18 @@ Da *Liste* (icona cestino nell'header, nel menu ⋯ su iPhone) si creano liste c
 - **Voci**: `2 latte`, `500g farina`, `3x yogurt` separano da sole la quantità. Toccando una voce si modificano testo, quantità e nota. Le voci spuntate finiscono in *Presi* con chi le ha prese; *Svuota* le toglie.
 - **Dagli appunti**: nelle impostazioni della lista ogni membro può collegare un proprio `#tag` (per esempio `#spesa`). Una riga come `#spesa uova bio` in qualsiasi giorno diventa una voce della lista, e se modifichi la frase la voce si aggiorna. Collegando il tag entrano subito anche le righe degli ultimi 30 giorni. Un tag porta a una sola lista. Le righe con un tag privato non entrano mai in una lista, perché le liste si condividono.
 - **Aggiornamento**: la lista aperta si riscarica ogni 10 secondi, al ritorno sulla scheda e col tasto sync. Offline si legge l'ultima copia, ma per modificarla serve la rete.
+
+## Luoghi
+
+Mentre scrivi, il tasto 📍 della toolbar (anche nella barra sopra la tastiera su iPhone) apre la ricerca dei luoghi:
+
+- **Cerca** per nome o indirizzo ("Anteo", "Teatro alla Scala", "via Roma 10"): i risultati vengono da OpenStreetMap e privilegiano la località del meteo.
+- **Sono qui** usa il GPS del dispositivo e propone i posti vicini.
+- **I tuoi luoghi**: ogni luogo scelto viene memorizzato e ricompare fra i recenti, anche offline. Si può anche usare un nome scritto a mano, senza indirizzo.
+
+Negli appunti il luogo è il suo nome con una puntina. Il testo resta normale, quindi ricerca, AI e stampa lo leggono. Toccandolo si vedono indirizzo e categoria, si apre in **Apple Mappe** o **Google Maps** e si va a **Tutti i giorni qui**. In *Dossier → Luoghi* ci sono tutti i luoghi con i giorni in cui compaiono; da lì si rinominano o si tolgono.
+
+I luoghi sono personali: ogni utente vede solo i propri. Le ricerche partono dal server, quindi l'IP dei dispositivi non esce, e restano in cache 24 ore. Al servizio arrivano solo il testo cercato e un punto di riferimento (località del meteo arrotondata a ~1 km, o la posizione per *Sono qui*). Il servizio predefinito è Photon di Komoot (`https://photon.komoot.io`); per usarne uno proprio, imposta `PLACES_SEARCH_URL`.
 
 ## Promemoria e notifiche
 

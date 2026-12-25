@@ -14,6 +14,7 @@ export interface PMNode {
   type?: string;
   text?: string;
   attrs?: Record<string, unknown>;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
   content?: PMNode[];
 }
 
@@ -102,4 +103,26 @@ export function textBlocks(doc: PMNode): TextBlock[] {
   };
   walk(doc);
   return out;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Id dei luoghi citati (testo con il mark "place"). */
+export function extractPlaceIds(doc: PMNode): string[] {
+  const out = new Set<string>();
+  const walk = (n: PMNode) => {
+    for (const m of n.marks ?? []) {
+      const id = m.type === 'place' ? m.attrs?.placeId : undefined;
+      if (typeof id === 'string' && UUID_RE.test(id)) out.add(id.toLowerCase());
+    }
+    n.content?.forEach(walk);
+  };
+  walk(doc);
+  return [...out];
+}
+
+/** Il blocco contiene un luogo (per i paragrafi da mostrare nella scheda del luogo). */
+export function nodeHasPlace(n: PMNode, placeId: string): boolean {
+  if (n.marks?.some((m) => m.type === 'place' && typeof m.attrs?.placeId === 'string' && m.attrs.placeId.toLowerCase() === placeId)) return true;
+  return n.content?.some((c) => nodeHasPlace(c, placeId)) ?? false;
 }
