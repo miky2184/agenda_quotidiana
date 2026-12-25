@@ -288,8 +288,8 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
         }
       />
 
-      <main className="flex-1 flex justify-center px-2 sm:px-6 pb-6" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <div className="page-in w-full max-w-2xl spread:max-w-6xl flex flex-col spread:flex-row gap-3 spread:gap-0 spread:items-stretch">
+      <main className="flex-1 flex justify-center px-2 sm:px-6 spread:px-4 pb-6" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div className="page-in w-full max-w-2xl spread:max-w-[1600px] flex flex-col spread:flex-row gap-3 spread:gap-0 spread:items-stretch">
           {/* ---------- Pagina sinistra: la giornata ---------- */}
           <section className="sheet spine-left spread:w-[40%] spread:rounded-r-none px-6 sm:px-9 py-6 spread:py-10 flex flex-col">
             <Collapsible
@@ -357,7 +357,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
           </section>
 
           {/* ---------- Pagina destra: Appunti ---------- */}
-          <section className="sheet spine-right spread:flex-1 spread:rounded-l-none flex flex-col min-h-[60dvh] spread:min-h-[calc(100dvh-5rem)]">
+          <section className="sheet spine-right spread:flex-1 spread:rounded-l-none flex flex-col min-h-[60dvh] spread:min-h-[calc(100dvh-5rem-var(--safe-top)-env(safe-area-inset-bottom))]">
             <div className="ribbon" aria-hidden />
             <div className="flex items-center justify-between gap-2 pl-6 sm:pl-9 pr-16 sm:pr-20 pt-5 pb-2">
               <h2 className="font-display text-lg text-accent">Appunti</h2>

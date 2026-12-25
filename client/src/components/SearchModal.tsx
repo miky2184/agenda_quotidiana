@@ -181,7 +181,7 @@ function SearchDialog() {
         role="dialog"
         aria-modal="true"
         aria-label="Ricerca"
-        className="sheet w-full h-dvh pt-[env(safe-area-inset-top)] sm:pt-0 sm:h-auto sm:max-h-[72vh] sm:max-w-xl sm:rounded-2xl rounded-none flex flex-col overflow-hidden"
+        className="sheet w-full h-dvh pt-[var(--safe-top)] sm:pt-0 sm:h-auto sm:max-h-[72vh] sm:max-w-xl sm:rounded-2xl rounded-none flex flex-col overflow-hidden"
         onKeyDown={onKeyDown}
       >
         <div className="flex items-center gap-1 px-3 pt-3 border-b border-rule">

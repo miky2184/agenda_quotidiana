@@ -282,7 +282,7 @@ export function SketchEditor({ date, sketchId, onClose, onSaved, onDeleted }: Pr
 
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-frame" role="dialog" aria-modal="true" aria-label="Schizzo">
-      <div className="flex items-center gap-1 px-2 sm:px-4 py-2 border-b border-rule bg-paper pt-[max(0.5rem,env(safe-area-inset-top))] overflow-x-auto">
+      <div className="flex items-center gap-1 px-2 sm:px-4 py-2 border-b border-rule bg-paper pt-[max(0.5rem,var(--safe-top))] overflow-x-auto">
         <button className="btn-ghost" onClick={close} aria-label="Chiudi"><X size={20} /></button>
         <div className="flex items-center gap-0.5 mx-auto" role="toolbar" aria-label="Strumenti">
           {PEN_COLORS.map((p) => (
