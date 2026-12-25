@@ -9,7 +9,8 @@ import { uuid } from './uuid';
  *
  * Regola d'oro: quello che c'è in `local` non si perde mai.
  *  - riga cambiata solo da una parte → vince quella modifica;
- *  - riga cambiata da entrambe → resta la propria e subito sotto si aggiunge quella dell'altro dispositivo;
+ *  - riga cambiata da entrambe → resta la propria e subito sotto si aggiunge quella dell'altro dispositivo
+ *    (se una è solo il seguito dell'altra, resta la più lunga);
  *  - riga nuova sull'altro dispositivo → si inserisce dopo la riga che la precede là;
  *  - riga cancellata da una parte e non toccata dall'altra → resta cancellata;
  *  - riga cancellata qui ma modificata là (o viceversa) → si tiene.
@@ -68,6 +69,24 @@ function withFreshIds(n: JSONContent): JSONContent {
   return out;
 }
 
+function textOf(n: JSONContent): string {
+  return (n.text ?? '') + (n.content ?? []).map(textOf).join('');
+}
+
+/**
+ * Stessa riga cambiata da entrambe le parti, ma una versione è solo il seguito dell'altra
+ * (si è continuato a scrivere): basta la più lunga, che contiene già l'altra.
+ */
+function continuation(ln: JSONContent, r: JSONContent): JSONContent | null {
+  if (ln.type !== r.type || canonical(ln.attrs) !== canonical(r.attrs) || LISTS.has(ln.type ?? '')) return null;
+  const a = textOf(ln);
+  const b = textOf(r);
+  if (!a || !b) return null;
+  if (a.startsWith(b)) return ln;
+  if (b.startsWith(a)) return r;
+  return null;
+}
+
 function mergeSeq(base: JSONContent[], local: JSONContent[], remote: JSONContent[]): JSONContent[] {
   const B = new Map(keyed(base).map((x) => [x.key, x.node]));
   const L = keyed(local);
@@ -89,6 +108,8 @@ function mergeSeq(base: JSONContent[], local: JSONContent[], remote: JSONContent
     else if (b !== undefined && eq(ln, b)) out.push({ key, node: r });
     else if (LISTS.has(ln.type ?? '') && ln.type === r.type) {
       out.push({ key, node: { ...ln, content: mergeSeq(b?.content ?? [], ln.content ?? [], r.content ?? []) } });
+    } else if (continuation(ln, r)) {
+      out.push({ key, node: continuation(ln, r)! });
     } else {
       out.push({ key, node: ln });
       out.push({ key: `${key}~remote`, node: withFreshIds(r) });

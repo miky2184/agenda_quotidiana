@@ -73,7 +73,7 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
             FOR UPDATE`);
           if (cur && !cur.same) {
             const content = cur.content_json && Object.keys(cur.content_json as object).length ? cur.content_json : EMPTY_DOC;
-            return { conflict: true as const, contentJson: content, updatedAt: new Date(cur.updated_at) };
+            return { conflict: true as const, contentJson: content, updatedAt: new Date(cur.updated_at), tasks: await tasksForDate(userId, date, tx) };
           }
         }
         const [row] = await tx
@@ -95,7 +95,7 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
         return { conflict: false as const, updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx) };
       });
       if (result.conflict) {
-        return reply.code(409).send({ error: 'Pagina modificata da un altro dispositivo', contentJson: result.contentJson, updatedAt: result.updatedAt });
+        return reply.code(409).send({ error: 'Pagina modificata da un altro dispositivo', contentJson: result.contentJson, updatedAt: result.updatedAt, tasks: result.tasks });
       }
       return { date, tags, mentions, updatedAt: result.updatedAt, tasks: result.tasks };
     },
