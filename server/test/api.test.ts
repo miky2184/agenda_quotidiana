@@ -188,6 +188,26 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(anna, 'PATCH', `/api/reminders/${id}`, { title: 'mio' })).statusCode).toBe(404);
   });
 
+  it('riepilogo settimana/mese: appunti, attività, promemoria e limiti', async () => {
+    const res = await call(admin, 'GET', '/api/overview?from=2026-12-21&to=2026-12-27');
+    expect(res.statusCode).toBe(200);
+    const days = res.json().days as { date: string; snippet: string[]; tasks: { title: string }[]; photos: number }[];
+    expect(days.map((d) => d.date)).toEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
+    const xmas = days.find((d) => d.date === DATE)!;
+    expect(xmas.snippet[0]).toContain('lasagne');
+    expect(xmas.snippet.join(' ')).not.toContain('4455'); // #privato
+    expect(xmas.tasks.map((t) => t.title)).toEqual(['comprare il panettone']);
+    expect(xmas.photos).toBe(1);
+    // Il promemoria sospeso non compare.
+    const jan = (await call(admin, 'GET', '/api/overview?from=2027-01-04&to=2027-01-17')).json();
+    expect(jan.days.flatMap((d: { reminders: unknown[] }) => d.reminders)).toEqual([]);
+    // Agende separate e limiti dell'intervallo.
+    const other = (await call(anna, 'GET', '/api/overview?from=2026-12-21&to=2026-12-27')).json();
+    expect(other.days.every((d: { snippet: string[] }) => d.snippet.length === 0)).toBe(true);
+    expect((await call(admin, 'GET', '/api/overview?from=2026-12-01&to=2027-02-01')).statusCode).toBe(400);
+    expect((await call(admin, 'GET', '/api/overview?from=2026-12-27&to=2026-12-21')).statusCode).toBe(400);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

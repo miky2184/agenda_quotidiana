@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { CalendarDays, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, RefreshCw, Search, Settings, ShoppingBasket } from 'lucide-react';
+import { CalendarDays, CalendarRange, FolderOpen, Library, ListTodo, MoreHorizontal, Printer, RefreshCw, Search, Settings, ShoppingBasket } from 'lucide-react';
 import { useOnline, useSyncState } from '../lib/syncStatus';
 import { syncNow, useSyncRunning } from '../lib/syncNow';
 import { searchStore } from '../lib/searchStore';
-import { printStore } from '../lib/printStore';
+import { printStore, type PrintPreset } from '../lib/printStore';
+import { ViewSwitch, viewHref, type AgendaView } from './ViewSwitch';
 import { MonthCalendar } from './MonthCalendar';
 import { Popover } from './Popover';
 
@@ -58,11 +59,13 @@ const SEARCH_LABEL = `Ricerca (${isMac ? '⌘' : 'Ctrl+'}K)`;
 const PRINT_LABEL = `Stampa (${isMac ? '⌘' : 'Ctrl+'}P)`;
 
 /**
- * Header compatto. Sinistra: navigazione giorni (passata da DayPage).
- * Destra: Libreria, To-Do, Liste, Dossier, Calendario, Ricerca, Stampa, Impostazioni, stato sync.
+ * Header compatto. Sinistra: navigazione del periodo (passata dalla pagina) e, da tablet in su,
+ * il selettore Giorno · Settimana · Mese. Destra: Libreria, To-Do, Liste, Dossier, Calendario,
+ * Ricerca, Stampa, Impostazioni, stato sync.
  */
-export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
+export function AppHeader({ left, date, view = 'day', print }: { left?: ReactNode; date?: string; view?: AgendaView; print?: PrintPreset }) {
   const navigate = useNavigate();
+  const printPreset = print ?? (date ? { date } : {});
   const calendar = date ? (
     <Popover
       trigger={({ toggle, open }) => (
@@ -71,13 +74,33 @@ export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
         </button>
       )}
     >
-      {(close) => <MonthCalendar compact selected={date} onSelect={(iso) => { close(); navigate(`/day/${iso}`); }} />}
+      {(close) => (
+        <>
+          <MonthCalendar compact selected={date} onSelect={(iso) => { close(); navigate(`/day/${iso}`); }} />
+          <div className="mt-2 pt-2 border-t border-rule flex gap-1 text-sm">
+            {(['week', 'month'] as const).map((v) => (
+              <Link
+                key={v}
+                to={viewHref(v, date)}
+                onClick={close}
+                className={`flex-1 btn-ghost justify-center inline-flex items-center gap-1.5 ${view === v ? 'text-accent font-semibold' : ''}`}
+              >
+                {v === 'week' ? <CalendarRange size={15} /> : <CalendarDays size={15} />}
+                {v === 'week' ? 'Settimana' : 'Mese'}
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
     </Popover>
   ) : null;
 
   return (
     <header className="flex items-center justify-between gap-2 px-2 sm:px-5 h-14 print:hidden">
-      <div className="flex items-center gap-0.5">{left}</div>
+      <div className="flex items-center gap-0.5 min-w-0">
+        {left}
+        {date && <ViewSwitch view={view} date={date} display="hidden md:inline-flex" className="ml-2" />}
+      </div>
       <nav className="flex items-center gap-0.5" aria-label="Sezioni">
         {/* Desktop / tablet: tutte le icone */}
         <div className="hidden sm:flex items-center gap-0.5">
@@ -88,7 +111,7 @@ export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
           <button className="btn-ghost" onClick={() => searchStore.open()} title={SEARCH_LABEL} aria-label={SEARCH_LABEL}>
             <Search size={19} />
           </button>
-          <button className="btn-ghost" onClick={() => printStore.open(date ? { date } : {})} title={PRINT_LABEL} aria-label={PRINT_LABEL}>
+          <button className="btn-ghost" onClick={() => printStore.open(printPreset)} title={PRINT_LABEL} aria-label={PRINT_LABEL}>
             <Printer size={19} />
           </button>
         </div>
@@ -110,7 +133,7 @@ export function AppHeader({ left, date }: { left?: ReactNode; date?: string }) {
                 ))}
                 <li>
                   <button
-                    onClick={() => { close(); printStore.open(date ? { date } : {}); }}
+                    onClick={() => { close(); printStore.open(printPreset); }}
                     className="w-full flex items-center gap-3 px-2 py-2 rounded-md hover:bg-ink/5"
                   >
                     <Printer size={19} />Stampa

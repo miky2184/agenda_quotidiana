@@ -64,3 +64,17 @@ export interface PageMemory {
   backlinks: PageQuote[];
   onThisDay: Array<{ date: string; snippet: string }>;
 }
+
+/** Un giorno nel riepilogo delle viste settimana e mese (`/api/overview`). */
+export interface OverviewDay {
+  date: string;
+  /** Prime righe degli appunti, senza #privato e senza le righe-attività. */
+  snippet: string[];
+  lines: number;
+  photos: number;
+  sketches: number;
+  weather: { code: number; min: number | null; max: number | null } | null;
+  tasks: { id: string; title: string; isCompleted: boolean; fromNotes: boolean; rolledOverTo: string | null }[];
+  events: (CalendarEvent & { continues: boolean })[];
+  reminders: { id: string; title: string; at: string; critical: boolean; recurring: boolean }[];
+}

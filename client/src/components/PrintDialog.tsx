@@ -42,6 +42,10 @@ function rangeLabel(from: string, to: string): string {
 function contextFromPath(path: string): PrintPreset {
   const day = /^\/day\/(\d{4}-\d{2}-\d{2})$/.exec(path);
   if (day && parseISODate(day[1]!)) return { date: day[1] };
+  const week = /^\/week\/(\d{4}-\d{2}-\d{2})$/.exec(path);
+  if (week && parseISODate(week[1]!)) return { scope: 'week', date: week[1] };
+  const month = /^\/month\/(\d{4}-\d{2})$/.exec(path);
+  if (month && parseISODate(`${month[1]}-01`)) return { scope: 'month', date: `${month[1]}-01` };
   const dossier = /^\/dossier\/(tag|mention)\/([^/]+)$/.exec(path);
   if (dossier) return { scope: 'dossier', dossier: { kind: dossier[1] as 'tag' | 'mention', name: normalizeToken(decodeURIComponent(dossier[2]!)) } };
   return {};

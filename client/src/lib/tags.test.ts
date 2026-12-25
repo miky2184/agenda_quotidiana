@@ -38,3 +38,25 @@ describe('date', () => {
     expect(dayOfYear(parseISODate('2026-12-25')!)).toBe(359);
   });
 });
+
+describe('settimane e mesi', () => {
+  it('lunedì della settimana', async () => {
+    const { startOfWeek } = await import('./dates');
+    expect(startOfWeek('2026-12-25')).toBe('2026-12-21');
+    expect(startOfWeek('2026-12-21')).toBe('2026-12-21');
+    expect(startOfWeek('2027-01-03')).toBe('2026-12-28'); // domenica
+  });
+
+  it('griglia del mese a settimane intere e aritmetica dei mesi', async () => {
+    const { addMonths, monthGrid, parseMonth } = await import('./dates');
+    const dec = monthGrid('2026-12');
+    expect(dec.from).toBe('2026-11-30');
+    expect(dec.to).toBe('2027-01-03');
+    expect(dec.days).toHaveLength(35);
+    expect(monthGrid('2026-03').days).toHaveLength(42); // inizia di domenica: sei righe
+    expect(monthGrid('2027-02').days).toHaveLength(28); // febbraio da lunedì a domenica
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(addMonths('2027-01', -1)).toBe('2026-12');
+    expect(parseMonth('2026-13')).toBeNull();
+  });
+});
