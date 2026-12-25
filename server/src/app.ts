@@ -29,6 +29,7 @@ import { listRoutes } from './routes/lists.js';
 import { placeRoutes } from './routes/places.js';
 import { exportRoutes } from './routes/export.js';
 import { overviewRoutes } from './routes/overview.js';
+import { adminRoutes } from './routes/admin.js';
 
 const PROXY_HOPS = Math.max(0, Number(process.env.TRUST_PROXY_HOPS ?? 1) || 0);
 
@@ -74,6 +75,7 @@ export async function buildApp() {
   await app.register(placeRoutes);
   await app.register(exportRoutes);
   await app.register(overviewRoutes);
+  await app.register(adminRoutes);
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');

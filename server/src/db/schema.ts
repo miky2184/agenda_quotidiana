@@ -216,6 +216,9 @@ export const calendarFeeds = pgTable('calendar_feeds', {
   icalUrl: text('ical_url').notNull(),
   color: text('color').notNull().default('#7A283B'),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  /** Ultimo errore di sincronizzazione (null dopo una sincronizzazione riuscita). */
+  lastError: text('last_error'),
+  lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
 });
 
 export const calendarEvents = pgTable(

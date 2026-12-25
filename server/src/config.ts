@@ -83,4 +83,6 @@ export const config = {
    * Senza AI_PROVIDER la tab AI resta disattivata.
    */
   ai: aiConfig(),
+  /** Cartella dei backup notturni (deploy/backup.sh) montata in sola lettura: per la dashboard admin. */
+  backupDir: (process.env.BACKUP_DIR ?? '').trim(),
 } as const;

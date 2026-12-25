@@ -68,13 +68,24 @@ export async function fetchFeedEvents(url: string, userId: string, feedId: strin
 
 /** Sostituisce atomicamente gli eventi di un feed con quelli appena scaricati. */
 export async function syncFeed(feed: { id: string; userId: string; icalUrl: string }): Promise<number> {
-  const rows = await fetchFeedEvents(feed.icalUrl, feed.userId, feed.id);
+  let rows: Row[];
+  try {
+    rows = await fetchFeedEvents(feed.icalUrl, feed.userId, feed.id);
+  } catch (e) {
+    // Resta visibile nella dashboard di amministrazione finché una sincronizzazione non riesce.
+    await db
+      .update(calendarFeeds)
+      .set({ lastError: (e as Error).message.slice(0, 500), lastErrorAt: sql`now()` })
+      .where(eq(calendarFeeds.id, feed.id))
+      .catch(() => {});
+    throw e;
+  }
   await db.transaction(async (tx) => {
     await tx.delete(calendarEvents).where(eq(calendarEvents.feedId, feed.id));
     for (let i = 0; i < rows.length; i += 500) {
       await tx.insert(calendarEvents).values(rows.slice(i, i + 500)).onConflictDoNothing();
     }
-    await tx.update(calendarFeeds).set({ lastSyncedAt: sql`now()` }).where(eq(calendarFeeds.id, feed.id));
+    await tx.update(calendarFeeds).set({ lastSyncedAt: sql`now()`, lastError: null, lastErrorAt: null }).where(eq(calendarFeeds.id, feed.id));
   });
   return rows.length;
 }
@@ -82,20 +93,28 @@ export async function syncFeed(feed: { id: string; userId: string; icalUrl: stri
 let running = false;
 
 /** Job periodico (ogni 15 minuti): sincronizza tutti i feed di tutti gli utenti. */
-export async function syncAllFeeds(log: { info: (o: object, m: string) => void; warn: (o: object, m: string) => void }) {
-  if (running) return;
+export async function syncAllFeeds(log: {
+  info: (o: object, m: string) => void;
+  warn: (o: object, m: string) => void;
+}): Promise<{ ok: number; failed: number } | null> {
+  if (running) return null; // già in corso
   running = true;
+  let ok = 0;
+  let failed = 0;
   try {
     const feeds = await db.select({ id: calendarFeeds.id, userId: calendarFeeds.userId, icalUrl: calendarFeeds.icalUrl }).from(calendarFeeds);
     for (const f of feeds) {
       try {
         const n = await syncFeed(f);
+        ok++;
         log.info({ feedId: f.id, events: n }, 'feed calendario sincronizzato');
       } catch (e) {
+        failed++;
         log.warn({ feedId: f.id, err: (e as Error).message }, 'sync feed calendario fallita');
       }
     }
   } finally {
     running = false;
   }
+  return { ok, failed };
 }
