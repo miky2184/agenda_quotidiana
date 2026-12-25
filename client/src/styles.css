@@ -70,6 +70,20 @@
   --font-ui: var(--font-ui);
 }
 
+/*
+ * Margine sotto la barra di stato. Nella PWA installata (iPhone, iPad) iOS disegna la barra di stato
+ * sopra la pagina con una sfumatura che arriva un po' più in basso dell'area sicura: senza qualche pixel
+ * in più la prima riga (frecce, icone) risulta velata.
+ */
+:root {
+  --safe-top: env(safe-area-inset-top);
+}
+@media (display-mode: standalone) {
+  :root {
+    --safe-top: calc(env(safe-area-inset-top) + 0.75rem);
+  }
+}
+
 html,
 body,
 #root {
@@ -80,7 +94,7 @@ body {
   color: var(--ink);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 @layer components {
@@ -387,7 +401,7 @@ kbd { font-family: var(--font-ui); font-size: 0.68rem; border: 1px solid var(--r
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 0.5rem;
   padding: 0.5rem max(0.75rem, env(safe-area-inset-left)) 0.5rem 0.5rem;
-  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-top: max(0.5rem, var(--safe-top));
   background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--rule);
   margin-bottom: 1.25rem;
 }
@@ -524,7 +538,7 @@ li:nth-child(3n) > .polaroid { transform: rotate(-0.4deg); }
 .lightbox {
   position: fixed; inset: 0; z-index: 78; display: flex; flex-direction: column;
   background: rgba(14, 13, 12, 0.94); color: #f4f1ec; font-family: var(--font-ui);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .lightbox-bar { display: flex; align-items: center; padding: 0.5rem 0.75rem; }
 .lightbox-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 3rem; }
