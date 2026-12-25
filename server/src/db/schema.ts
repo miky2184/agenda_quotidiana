@@ -254,3 +254,48 @@ export const frasiDelGiorno = pgTable(
   },
   (t) => [primaryKey({ columns: [t.month, t.day] })],
 );
+
+// 11. Liste condivise (spesa, desideri…) --------------------------------------
+export const lists = pgTable('lists', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  icon: text('icon').notNull().default('🛒'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const listMembers = pgTable(
+  'list_members',
+  {
+    listId: uuid('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    tag: text('tag'),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.userId] })],
+);
+
+export const listItems = pgTable(
+  'list_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    listId: uuid('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    quantity: text('quantity').notNull().default(''),
+    note: text('note').notNull().default(''),
+    isChecked: boolean('is_checked').notNull().default(false),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    checkedBy: uuid('checked_by').references(() => users.id, { onDelete: 'set null' }),
+    position: integer('position').notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    sourceUserId: uuid('source_user_id').references(() => users.id, { onDelete: 'cascade' }),
+    sourceDate: date('source_date'),
+    sourceBlockId: text('source_block_id'),
+    sourceText: text('source_text'),
+    removed: boolean('removed').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique().on(t.listId, t.sourceUserId, t.sourceDate, t.sourceBlockId)],
+);

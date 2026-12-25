@@ -1,0 +1,64 @@
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import { listMembers } from '../db/schema.js';
+import type { PMNode } from '../lib/extract.js';
+import { extractTodoBlocks } from '../lib/todo.js';
+import { hasTag } from '../lib/userTags.js';
+
+type Tx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Liste a cui l'utente ha collegato un proprio #tag. */
+export async function listTagsOf(tx: Tx, userId: string, listId?: string): Promise<{ listId: string; tag: string }[]> {
+  const rows = await tx
+    .select({ listId: listMembers.listId, tag: listMembers.tag })
+    .from(listMembers)
+    .where(and(eq(listMembers.userId, userId), isNotNull(listMembers.tag), listId ? eq(listMembers.listId, listId) : undefined));
+  return rows.map((r) => ({ listId: r.listId, tag: r.tag! }));
+}
+
+/**
+ * Righe degli appunti con il #tag di una lista → voci della lista (stessa transazione del salvataggio):
+ * - una voce per riga, chiave (lista, utente, giorno, riga): modificare la frase aggiorna la voce;
+ * - il titolo della voce si aggiorna solo se la frase cambia (così una correzione fatta nella lista resta);
+ * - riga cancellata o tag tolto → la voce sparisce, se non era già stata spuntata;
+ * - le righe con un tag "privato" non finiscono mai in una lista (le liste si condividono).
+ */
+export async function syncListItems(
+  tx: Tx,
+  userId: string,
+  date: string,
+  doc: PMNode,
+  privateTags: readonly string[],
+  only?: string,
+): Promise<void> {
+  const links = await listTagsOf(tx, userId, only);
+  for (const { listId, tag } of links) {
+    const blocks = extractTodoBlocks(doc, [tag]).filter((b) => !hasTag(b.title, privateTags));
+    for (const b of blocks) {
+      await tx.execute(sql`
+        INSERT INTO list_items (list_id, title, position, created_by, source_user_id, source_date, source_block_id, source_text)
+        VALUES (${listId}, ${b.title}, (SELECT coalesce(max(position), 0) + 1 FROM list_items WHERE list_id = ${listId}),
+                ${userId}, ${userId}, ${date}, ${b.blockId}, ${b.title})
+        ON CONFLICT (list_id, source_user_id, source_date, source_block_id) DO UPDATE SET
+          title = EXCLUDED.title,
+          source_text = EXCLUDED.source_text,
+          -- Tolta dalla lista ma la frase è cambiata: torna come voce nuova, da prendere.
+          is_checked = CASE WHEN list_items.removed THEN false ELSE list_items.is_checked END,
+          checked_at = CASE WHEN list_items.removed THEN NULL ELSE list_items.checked_at END,
+          removed = false,
+          updated_at = now()
+        WHERE list_items.source_text IS DISTINCT FROM EXCLUDED.source_text`);
+    }
+    const keep = blocks.map((b) => b.blockId);
+    await tx.execute(sql`
+      DELETE FROM list_items
+      WHERE list_id = ${listId} AND source_user_id = ${userId} AND source_date = ${date}
+        AND (NOT is_checked OR removed)
+        ${keep.length ? sql`AND source_block_id <> ALL(${pgArray(keep)}::text[])` : sql``}`);
+  }
+}
+
+/** Letterale array di Postgres (valori già validati: id di blocco). */
+function pgArray(xs: string[]): string {
+  return `{${xs.map((x) => `"${x.replace(/["\\]/g, '\\$&')}"`).join(',')}}`;
+}

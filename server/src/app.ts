@@ -25,6 +25,7 @@ import { attachmentRoutes } from './routes/attachments.js';
 import { sketchRoutes } from './routes/sketches.js';
 import { voiceRoutes } from './routes/voice.js';
 import { aiRoutes } from './routes/ai.js';
+import { listRoutes } from './routes/lists.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -62,6 +63,7 @@ export async function buildApp() {
   await app.register(sketchRoutes);
   await app.register(voiceRoutes);
   await app.register(aiRoutes);
+  await app.register(listRoutes);
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');

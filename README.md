@@ -3,7 +3,7 @@
 PWA self-hosted e multi-utente (famiglia, su invito) con la calma visiva di un'agenda cartacea.
 Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 
-**Stato: Fase 9 completata — tutte le fasi del PRD.**
+**Stato: tutte le fasi del PRD completate (1–9), più le liste condivise.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
 - Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
@@ -13,6 +13,7 @@ Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 - Fase 7: stampa A4 verticale di un giorno, una settimana, un mese, un intervallo (fino a un anno) o del Dossier; pannello opzioni da `Cmd/Ctrl+P`, header, Libreria e Dossier (calendario, attività, copertina, *salta giorni vuoti*); una pagina per giornata con intestazione e frase del giorno ripetute su ogni foglio; righe e attività con `#noprint` / `#privato` escluse (icona stampante barrata a schermo).
 - Fase 8: foto del giorno (iPhone HEIC/JPEG, trascinamento o fotocamera) ridimensionate da `sharp` senza metadati EXIF/GPS, galleria polaroid con didascalia, lightbox e OCR italiano offline in background (`tesseract.js`) cercabile da `Cmd/Ctrl+K`; nota vocale trascritta in italiano e aggiunta agli appunti come `**HH:MM —** testo`; blocco schizzo per Apple Pencil (pressione, palm rejection, evidenziatore, gomma, annulla/ripeti) salvato come tratti e reso in SVG dal server; flag *non stampare* su foto e schizzi.
 - Fase 9: *Chiedi alla tua Agenda* nella modale `Cmd/Ctrl+K`: domande in linguaggio naturale su tutti gli anni, risposta in streaming basata solo sui propri appunti (e sul testo delle foto) con le date citate cliccabili; ricerca semantica `pgvector` filtrata per `user_id`, indicizzazione incrementale in background; provider configurabile OpenAI / Gemini / Ollama; le righe `#privato` non vengono mai inviate all'AI.
+- Liste condivise (`/lists`, oltre il PRD): spesa, desideri e altre liste indipendenti dai giorni, condivisibili con altri membri della famiglia; voci con quantità e nota, spunta visibile a tutti, *Svuota presi*; un `#tag` personale porta le righe degli appunti nella lista.
 
 ## Struttura
 
@@ -98,6 +99,12 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm 
 | GET | `/api/sketches/:id/svg` | SVG generato dal server (ETag) |
 | GET | `/api/voice/status` · POST `/api/voice/transcribe` | trascrizione disponibile? / audio → testo |
 | POST | `/api/calendar/sync` | riscarica subito i calendari dell'utente (tasto sync) |
+| GET | `/api/family` | membri della famiglia (solo id e nome), per condividere una lista |
+| GET/POST | `/api/lists` | liste dell'utente (membri, tag personale, voci da prendere) / nuova lista `{name, icon?}` |
+| GET/PATCH/DELETE | `/api/lists/:id` | lista con le voci / rinomina o cambia icona / elimina (solo chi l'ha creata) |
+| PUT | `/api/lists/:id/members` · `/api/lists/:id/tag` · POST `/api/lists/:id/leave` | condivisione `{userIds}` / tag personale `{tag}` / lascia la lista |
+| POST | `/api/lists/:id/items` · `/api/lists/:id/clear-checked` | nuova voce `{title, quantity?, note?}` / svuota i presi |
+| PATCH/DELETE | `/api/lists/:id/items/:itemId` | modifica o spunta / elimina |
 | GET | `/api/ai/status` | AI attiva? giorni indicizzati e in attesa |
 | POST | `/api/ai/ask` | domanda (`{question, history?}`) → risposta in streaming NDJSON: `sources`, `delta`…, `done` / `error` |
 
@@ -139,6 +146,15 @@ In *Impostazioni → Tag* ogni utente sceglie le proprie liste (maiuscole indiff
 | Privati | `#privato` | la riga non si stampa e non viene mai letta dall'AI |
 
 Cambiando i tag attività si ricalcolano le attività di tutti i giorni (quelle completate restano). Cambiando i tag privati si rifà l'indice AI.
+
+## Liste condivise
+
+Da *Liste* (icona cestino nell'header, nel menu ⋯ su iPhone) si creano liste che non appartengono a un giorno: spesa, regali, farmacia…
+
+- **Condivisione**: chi crea la lista sceglie con quali membri della famiglia condividerla. Tutti i membri aggiungono, modificano e spuntano le voci. Rinominare, condividere ed eliminare spetta solo a chi l'ha creata; gli altri possono lasciarla.
+- **Voci**: `2 latte`, `500g farina`, `3x yogurt` separano da sole la quantità. Toccando una voce si modificano testo, quantità e nota. Le voci spuntate finiscono in *Presi* con chi le ha prese; *Svuota* le toglie.
+- **Dagli appunti**: nelle impostazioni della lista ogni membro può collegare un proprio `#tag` (per esempio `#spesa`). Una riga come `#spesa uova bio` in qualsiasi giorno diventa una voce della lista, e se modifichi la frase la voce si aggiorna. Collegando il tag entrano subito anche le righe degli ultimi 30 giorni. Un tag porta a una sola lista. Le righe con un tag privato non entrano mai in una lista, perché le liste si condividono.
+- **Aggiornamento**: la lista aperta si riscarica ogni 10 secondi, al ritorno sulla scheda e col tasto sync. Offline si legge l'ultima copia, ma per modificarla serve la rete.
 
 ## Promemoria e notifiche
 
