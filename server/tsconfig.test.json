@@ -1,0 +1,6 @@
+{
+  // Solo per il controllo dei tipi dei test (non producono build).
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true, "rootDir": "." },
+  "include": ["src", "test", "vitest.config.ts"]
+}

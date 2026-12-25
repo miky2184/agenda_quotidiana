@@ -1,0 +1,11 @@
+# Backup dell'Agenda Quotidiana (database + upload). Installazione: vedi README, "Backup".
+[Unit]
+Description=Backup Agenda Quotidiana
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/agenda-backup
+# Priorità bassa: il NUC resta reattivo durante il backup.
+Nice=10
+IOSchedulingClass=idle
