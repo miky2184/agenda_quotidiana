@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
-import { ArrowDownUp, AtSign, FolderOpen, Hash, Printer, Search } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, AtSign, FolderOpen, Hash, MapPin, Printer, Search } from 'lucide-react';
 import { PageShell } from '../components/PageShell';
 import { BlockView } from '../components/BlockView';
 import { useCachedApi } from '../lib/cache';
@@ -32,6 +32,11 @@ export function DossierIndexPage() {
       <p className="font-body italic text-ink-soft mb-4">
         Il fascicolo di ogni <span className="tag-chip">#tag</span> e di ogni <span className="mention-chip">@persona</span>, su tutti gli anni.
       </p>
+      <Link to="/places" className="sheet px-5 py-3 mb-4 flex items-center gap-2 text-sm hover:ring-2 hover:ring-accent/30 transition">
+        <MapPin size={16} className="text-accent" aria-hidden />
+        <span className="flex-1">Luoghi: i posti segnati negli appunti e i giorni in cui ci sei stato</span>
+        <ArrowRight size={15} className="text-ink-soft" aria-hidden />
+      </Link>
       <div className="relative mb-5">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
         <input className="field w-full !pl-9" placeholder="Cerca un tag o una persona…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtra" />

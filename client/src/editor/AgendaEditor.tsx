@@ -12,6 +12,7 @@ import { DateLinkSuggestion } from './extensions/DateLinkSuggestion';
 import { ReminderBadge } from './extensions/ReminderBadge';
 import { NoPrintMarker } from './extensions/NoPrintMarker';
 import { AgendaMedia, SketchNode } from './extensions/Sketch';
+import { PlaceMark } from './extensions/Place';
 
 interface Props {
   content: JSONContent;
@@ -47,6 +48,7 @@ export function AgendaEditor({ content, onChange, onReady, onFocusChange }: Prop
       NoPrintMarker,
       AgendaMedia,
       SketchNode,
+      PlaceMark,
     ],
     content,
     autofocus: false,

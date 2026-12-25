@@ -12,6 +12,8 @@ import { reminderBadgeKey } from '../editor/extensions/ReminderBadge';
 import { ReminderPanel } from '../components/ReminderPanel';
 import { reminderLabel, remindersApi, type Reminder, type ReminderTarget } from '../lib/reminders';
 import { Backlinks, ChipPill, OnThisDay } from '../components/DayMemory';
+import { PlacePicker, PlacePill } from '../components/PlacePicker';
+import type { PlaceAttrs } from '../lib/places';
 import { AgendaEditor } from '../editor/AgendaEditor';
 import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
 import { PhotoGallery, type GalleryControl } from '../components/PhotoGallery';
@@ -152,6 +154,10 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
     return () => window.clearTimeout(t);
   }, [notice]);
 
+  const [placePicker, setPlacePicker] = useState(false);
+  const [placeCard, setPlaceCard] = useState<{ place: PlaceAttrs & { name: string }; rect: DOMRect } | null>(null);
+  const closePlaceCard = useCallback(() => setPlaceCard(null), []);
+
   const openVoice = useCallback(() => {
     if (!voiceAvailable) {
       setNotice('Le note vocali non sono attive: sul server manca il servizio di trascrizione (WHISPER_API_URL).');
@@ -165,6 +171,8 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
     editor.storage.agendaMedia.onPhoto = () => gallery.current?.pick();
     editor.storage.agendaMedia.onVoice = openVoice;
     editor.storage.agendaMedia.onSketch = (id) => setSketch({ id });
+    editor.storage.place.openPicker = () => setPlacePicker(true);
+    editor.storage.place.onPlaceClick = (place, rect) => setPlaceCard({ place, rect });
   }, [editor, openVoice]);
 
   /** Testo della nota vocale in fondo agli appunti: "**HH:MM —** testo". */
@@ -386,6 +394,16 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
 
       {editor && focused && coarse && <KeyboardToolbar editor={editor} />}
       <ChipPill editor={editor} />
+      {placePicker && editor && (
+        <PlacePicker
+          onClose={() => setPlacePicker(false)}
+          onPick={(p) => {
+            setPlacePicker(false);
+            if (!editor.isDestroyed) editor.chain().focus().insertPlace(p).run();
+          }}
+        />
+      )}
+      {placeCard && <PlacePill place={placeCard.place} rect={placeCard.rect} onClose={closePlaceCard} />}
       {voiceOpen && <VoiceRecorder onText={appendVoiceNote} onClose={() => setVoiceOpen(false)} />}
       {sketch && <SketchEditor date={date} sketchId={sketch.id} onClose={() => setSketch(null)} onSaved={sketchSaved} onDeleted={sketchDeleted} />}
       {notice && (

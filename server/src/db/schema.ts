@@ -299,3 +299,31 @@ export const listItems = pgTable(
   },
   (t) => [unique().on(t.listId, t.sourceUserId, t.sourceDate, t.sourceBlockId)],
 );
+
+// 12. Luoghi personali ----------------------------------------------------------
+export const places = pgTable('places', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  address: text('address').notNull().default(''),
+  category: text('category').notNull().default(''),
+  lat: doublePrecision('lat'),
+  lon: doublePrecision('lon'),
+  sourceRef: text('source_ref'),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const pagePlaces = pgTable(
+  'page_places',
+  {
+    userId: uuid('user_id').notNull(),
+    pageDate: date('page_date').notNull(),
+    placeId: uuid('place_id').notNull().references(() => places.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.pageDate, t.placeId] }),
+    foreignKey({ columns: [t.userId, t.pageDate], foreignColumns: [dailyPages.userId, dailyPages.pageDate] }).onDelete('cascade'),
+  ],
+);

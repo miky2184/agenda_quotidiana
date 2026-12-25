@@ -61,6 +61,13 @@ export function Inline({ node, highlight }: { node: PMNode; highlight?: string }
     else if (mark.type === 'strike') el = <s>{el}</s>;
     else if (mark.type === 'underline') el = <u>{el}</u>;
     else if (mark.type === 'code') el = <code>{el}</code>;
+    else if (mark.type === 'place' && typeof mark.attrs?.placeId === 'string') {
+      el = (
+        <Link to={`/places/${mark.attrs.placeId}`} className="place-chip">
+          {el}
+        </Link>
+      );
+    }
     else if (mark.type === 'link' && typeof mark.attrs?.href === 'string' && /^https?:\/\//i.test(mark.attrs.href)) {
       el = (
         <a href={mark.attrs.href} target="_blank" rel="noopener noreferrer">

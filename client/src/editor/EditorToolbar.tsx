@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
-import { Bell, Bold, Clock, Heading2, ImagePlus, Italic, List, ListChecks, Mic, PencilLine, Redo2, Undo2 } from 'lucide-react';
+import { Bell, Bold, Clock, Heading2, ImagePlus, Italic, List, ListChecks, MapPin, Mic, PencilLine, Redo2, Undo2 } from 'lucide-react';
 import { openReminderForSelection } from './extensions/ReminderBadge';
 
 interface Props {
@@ -78,6 +78,7 @@ export function EditorToolbar({ editor, variant }: Props) {
       <Btn label="Checkbox" active={s.task} onPress={() => c().toggleTaskList().run()}><ListChecks size={size} /></Btn>
       <Btn label="Orario (/ora)" onPress={() => editor.commands.insertTime()}><Clock size={size} /></Btn>
       <Btn label="Promemoria per questa riga" onPress={() => openReminderForSelection(editor)}><Bell size={size} /></Btn>
+      <Btn label="Luogo" onClickOnly onPress={() => editor.storage.place.openPicker?.()}><MapPin size={size} /></Btn>
       <MediaButtons editor={editor} size={size} />
       {variant === 'inline' && (
         <>

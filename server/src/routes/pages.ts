@@ -10,6 +10,7 @@ import { extractTodoBlocks } from '../lib/todo.js';
 import { getUserTags } from '../lib/userTags.js';
 import { syncTodoTasks, tasksForDate } from '../services/tasks.js';
 import { syncListItems } from '../services/lists.js';
+import { syncPagePlaces } from '../services/places.js';
 
 const docSchema = z
   .object({ type: z.literal('doc'), content: z.array(z.unknown()).optional() })
@@ -96,6 +97,8 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
         await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc, todoTags));
         // #tag collegati alle liste (spesa, desideri…): la riga diventa una voce della lista.
         await syncListItems(tx, userId, date, doc, userTags.private);
+        // Luoghi citati (📍): in quali giorni compare ciascuno.
+        await syncPagePlaces(tx, userId, date, doc);
         return { conflict: false as const, updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx) };
       });
       if (result.conflict) {

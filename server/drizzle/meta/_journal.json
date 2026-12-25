@@ -7,6 +7,7 @@
     { "idx": 2, "version": "7", "when": 1798243200000, "tag": "0002_reminders", "breakpoints": true },
     { "idx": 3, "version": "7", "when": 1798329600000, "tag": "0003_ai", "breakpoints": true },
     { "idx": 4, "version": "7", "when": 1798416000000, "tag": "0004_user_tags", "breakpoints": true },
-    { "idx": 5, "version": "7", "when": 1798502400000, "tag": "0005_lists", "breakpoints": true }
+    { "idx": 5, "version": "7", "when": 1798502400000, "tag": "0005_lists", "breakpoints": true },
+    { "idx": 6, "version": "7", "when": 1798588800000, "tag": "0006_places", "breakpoints": true }
   ]
 }
