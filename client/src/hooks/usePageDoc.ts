@@ -39,17 +39,40 @@ type PutResult = { ok: true; res: PutResponse | null } | { ok: false; server: Ba
  * non era ancora aggiornata (salvataggio alla chiusura della scheda, app sospesa da iOS…).
  * In quel caso non si unisce nulla: si risalva sopra quella versione, che è già contenuta nell'attuale.
  */
-const sent = new Map<string, string[]>();
+const sent = new Map<string, { doc: string; ts: number }[]>();
 
-function rememberSent(date: string, json: JSONContent): void {
+/** `ts` = istante in cui la versione è stata scritta qui (quello della bozza): dice quale è più nuova. */
+function rememberSent(date: string, json: JSONContent, ts: number): void {
   const list = sent.get(date) ?? [];
-  list.push(canonical(json));
+  list.push({ doc: canonical(json), ts });
   if (list.length > 20) list.shift();
   sent.set(date, list);
 }
 
+/** Istante di scrittura di una nostra versione inviata, o null se non è nostra. */
+function ownVersionTs(date: string, json: JSONContent): number | null {
+  const c = canonical(json);
+  const hit = sent.get(date)?.filter((v) => v.doc === c);
+  return hit?.length ? Math.max(...hit.map((v) => v.ts)) : null;
+}
+
 export function isOwnVersion(date: string, json: JSONContent): boolean {
-  return sent.get(date)?.includes(canonical(json)) ?? false;
+  return ownVersionTs(date, json) !== null;
+}
+
+/**
+ * Giorni aperti in questo momento in un editor: la loro bozza la salva l'editor stesso.
+ * La sincronizzazione della coda li salta, altrimenti potrebbe inviare una copia più vecchia
+ * in concorrenza con il salvataggio dell'editor.
+ */
+const openDates = new Map<string, number>();
+function markOpen(date: string): () => void {
+  openDates.set(date, (openDates.get(date) ?? 0) + 1);
+  return () => {
+    const n = (openDates.get(date) ?? 1) - 1;
+    if (n > 0) openDates.set(date, n);
+    else openDates.delete(date);
+  };
 }
 
 /** Istanti del server confrontabili (stringhe ISO con formati diversi). */
@@ -60,9 +83,15 @@ const ts = (v: string | null | undefined) => (v ? Date.parse(v) : NaN);
  * il server risponde 409 con la sua versione (nessuna sovrascrittura).
  * `keepalive` permette di completarlo anche durante la chiusura della scheda.
  */
-export async function putPage(date: string, json: JSONContent, baseUpdatedAt: string | null, keepalive = false): Promise<PutResult> {
+export async function putPage(
+  date: string,
+  json: JSONContent,
+  baseUpdatedAt: string | null,
+  writtenAt: number,
+  keepalive = false,
+): Promise<PutResult> {
   const body = JSON.stringify({ contentJson: json, baseUpdatedAt });
-  rememberSent(date, json);
+  rememberSent(date, json, writtenAt);
   const res = await fetch(`/api/pages/${date}`, {
     method: 'PUT',
     credentials: 'same-origin',
@@ -96,22 +125,25 @@ async function cachedBase(date: string): Promise<Base | null> {
  * Svuota la coda di sincronizzazione (pagine scritte offline) — all'avvio, al ritorno online e col tasto sync.
  * Se nel frattempo la pagina è cambiata su un altro dispositivo, si unisce riga per riga invece di sovrascrivere.
  */
-export async function flushPendingDrafts(except?: string): Promise<void> {
+export async function flushPendingDrafts(): Promise<void> {
   for (const d of await drafts.pending()) {
-    if (d.date === except) continue;
+    if (openDates.has(d.date)) continue;
     const key = `page:${d.date}`;
     syncStatus.pending(key);
     try {
       let base = await cachedBase(d.date);
       let json = d.json;
       for (let attempt = 0; ; attempt++) {
-        const r = await putPage(d.date, json, base?.updatedAt ?? null);
+        const r = await putPage(d.date, json, base?.updatedAt ?? null, d.ts);
         if (r.ok) {
           rememberSaved(d.date, json, r.res);
           break;
         }
         if (attempt >= 3) throw new Error('conflitto persistente');
-        if (!isOwnVersion(d.date, r.server.json)) json = mergeDocs(base?.json, json, r.server.json);
+        const ownTs = ownVersionTs(d.date, r.server.json);
+        // Sul server c'è già una nostra versione scritta dopo questa bozza: inviarla la riporterebbe indietro.
+        if (ownTs !== null && ownTs >= d.ts) break;
+        if (ownTs === null) json = mergeDocs(base?.json, json, r.server.json);
         base = r.server;
       }
       // La bozza era stata sostituita da una più nuova mentre si salvava? Resta in coda.
@@ -188,6 +220,7 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     latest.current = null;
     base.current = null;
     loaded.current = false;
+    const unmarkOpen = markOpen(date);
     const db = localDb();
 
     (async () => {
@@ -232,6 +265,8 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
         if (!alive) return;
         if (e instanceof ApiError) {
           if (shown === null) setLoadError(e.message);
+          // Si sta già mostrando la bozza o la copia locale: si può scrivere e aggiornare lo stesso.
+          else loaded.current = true;
           return;
         }
         // Rete assente: si continua sulla copia locale, o su un foglio bianco per un giorno mai aperto qui.
@@ -246,6 +281,7 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
 
     return () => {
       alive = false;
+      unmarkOpen();
     };
   }, [userId, date]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -269,7 +305,7 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     if (inflight.current) await inflight.current.catch(() => {});
     if (latest.current !== snap) return; // nel frattempo è arrivata una versione più nuova
     syncStatus.pending(key);
-    const p = putPage(date, snap.json, base.current?.updatedAt ?? null);
+    const p = putPage(date, snap.json, base.current?.updatedAt ?? null, snap.ts);
     inflight.current = p.then(
       () => undefined,
       () => undefined, // l'errore è gestito sotto: qui serve solo sapere quando finisce
@@ -278,9 +314,19 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
       const r = await p;
       if (!r.ok) {
         if (r.tasks) onTasksRef.current?.(r.tasks);
-        if (isOwnVersion(date, r.server.json)) {
-          // Era un nostro salvataggio precedente: niente da unire, si risalva sopra di esso.
+        const ownTs = ownVersionTs(date, r.server.json);
+        if (ownTs !== null) {
+          // Era un nostro salvataggio: niente da unire. Se è più vecchio di questo si risalva sopra di esso;
+          // se è più nuovo (inviato dalla chiusura della scheda) è già lui la versione giusta.
           base.current = r.server;
+          if (ownTs > snap.ts) {
+            await drafts.clear(date, snap.ts);
+            if (latest.current === snap) {
+              latest.current = null;
+              syncStatus.done(key);
+            }
+            return;
+          }
           if (mounted.current) schedule(0);
           return;
         }
@@ -393,7 +439,7 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
         if (inflight.current) return; // un salvataggio è già in corso: la bozza resta in coda
         // Tracciato come gli altri salvataggi: al ritorno sulla scheda si aspetta la sua risposta
         // invece di inviare un secondo salvataggio con la base vecchia.
-        const p = putPage(date, snap.json, base.current?.updatedAt ?? null, true)
+        const p = putPage(date, snap.json, base.current?.updatedAt ?? null, snap.ts, true)
           .then((r) => {
             // Conflitto mentre la scheda si chiude: la bozza resta in coda e verrà unita alla riapertura.
             if (!r.ok) return;

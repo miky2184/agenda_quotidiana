@@ -46,15 +46,42 @@ function firstBlockId(n: JSONContent): string | null {
   return null;
 }
 
-/** Chiave stabile di un blocco nella sua lista (con contatore per i blocchi senza id identici). */
-function keyed(nodes: JSONContent[]): { key: string; node: JSONContent }[] {
+function blockIds(n: JSONContent, out: string[] = []): string[] {
+  const id = n.attrs?.blockId;
+  if (typeof id === 'string' && id) out.push(id);
+  for (const c of n.content ?? []) blockIds(c, out);
+  return out;
+}
+
+/** Senza blockId: due versioni che differiscono solo per gli id assegnati dall'editor sono la stessa. */
+function stripIds(n: JSONContent): JSONContent {
+  const out: JSONContent = { ...n };
+  if (n.attrs && 'blockId' in n.attrs) {
+    const { blockId: _drop, ...rest } = n.attrs;
+    if (Object.keys(rest).length) out.attrs = rest;
+    else delete out.attrs;
+  }
+  if (n.content) out.content = n.content.map(stripIds);
+  return out;
+}
+
+/**
+ * Chiave stabile di un blocco nella sua lista (con contatore per i blocchi senza id identici).
+ * Un elenco non ha un id suo: la chiave viene dalla sua prima voce. `listKeys` (voce → chiave dell'elenco
+ * in `local`) fa riconoscere lo stesso elenco anche se dall'altra parte la prima voce è stata tolta o spostata.
+ */
+function keyed(nodes: JSONContent[], listKeys?: Map<string, string>): { key: string; node: JSONContent }[] {
   const seen = new Map<string, number>();
+  const taken = new Set<string>();
   return nodes.map((node) => {
     let base: string;
     if (typeof node.attrs?.blockId === 'string' && node.attrs.blockId) base = `b:${node.attrs.blockId}`;
     else if (node.type === 'sketch' && typeof node.attrs?.sketchId === 'string') base = `s:${node.attrs.sketchId}`;
-    else if (LISTS.has(node.type ?? '') && firstBlockId(node)) base = `l:${node.type}:${firstBlockId(node)}`;
-    else base = `h:${canonical(node)}`;
+    else if (LISTS.has(node.type ?? '') && firstBlockId(node)) {
+      const shared = listKeys && blockIds(node).map((id) => listKeys.get(`${node.type}:${id}`)).find((k) => k && !taken.has(k));
+      base = shared ?? `l:${node.type}:${firstBlockId(node)}`;
+      taken.add(base);
+    } else base = `h:${canonical(node)}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     return { key: n ? `${base}#${n}` : base, node };
@@ -88,9 +115,13 @@ function continuation(ln: JSONContent, r: JSONContent): JSONContent | null {
 }
 
 function mergeSeq(base: JSONContent[], local: JSONContent[], remote: JSONContent[]): JSONContent[] {
-  const B = new Map(keyed(base).map((x) => [x.key, x.node]));
   const L = keyed(local);
-  const R = keyed(remote);
+  const listKeys = new Map<string, string>();
+  for (const { key, node } of L) {
+    if (key.startsWith('l:')) for (const id of blockIds(node)) listKeys.set(`${node.type}:${id}`, key);
+  }
+  const B = new Map(keyed(base, listKeys).map((x) => [x.key, x.node]));
+  const R = keyed(remote, listKeys);
   const Lkeys = new Set(L.map((x) => x.key));
   const Rmap = new Map(R.map((x) => [x.key, x.node]));
   const eq = (a: JSONContent | undefined, b: JSONContent | undefined) => a !== undefined && b !== undefined && canonical(a) === canonical(b);
@@ -142,6 +173,7 @@ export function mergeDocs(base: JSONContent | null | undefined, local: JSONConte
   const b = base ?? EMPTY_DOC;
   if (sameDoc(b, remote)) return local; // l'altro dispositivo non ha cambiato niente
   if (sameDoc(b, local)) return remote; // qui non si è cambiato niente
+  if (sameDoc(stripIds(b), stripIds(local))) return remote; // qui l'editor ha solo assegnato gli id alle righe
   const content = mergeSeq(b.content ?? [], local.content ?? [], remote.content ?? []);
   return { ...local, content: content.length ? content : [{ type: 'paragraph' }] };
 }

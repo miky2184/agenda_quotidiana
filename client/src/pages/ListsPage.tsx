@@ -248,9 +248,16 @@ export function ListPage() {
   }
 
   function clearChecked() {
-    const before = data;
-    save((d) => ({ ...d, items: d.items.filter((i) => !i.isChecked) }));
-    void run(async () => void (await listsApi.clearChecked(id)), () => before && setData(before));
+    let removed: ListItem[] = [];
+    save((d) => {
+      removed = d.items.filter((i) => i.isChecked);
+      return { ...d, items: d.items.filter((i) => !i.isChecked) };
+    });
+    // Non riuscito: si rimettono solo le voci tolte, senza perdere quelle aggiunte o spuntate nel frattempo.
+    void run(
+      async () => void (await listsApi.clearChecked(id)),
+      () => save((d) => ({ ...d, items: [...d.items, ...removed.filter((r) => !d.items.some((i) => i.id === r.id))] })),
+    );
   }
 
   if (loadError && !data) {
@@ -421,12 +428,11 @@ function ItemRow({
 
   function remove() {
     onEdit(false);
-    let before: ListItem[] = [];
-    save((d) => {
-      before = d.items;
-      return { ...d, items: d.items.filter((i) => i.id !== item.id) };
-    });
-    void run(async () => void (await listsApi.removeItem(listId, item.id)), () => save((d) => ({ ...d, items: before })));
+    save((d) => ({ ...d, items: d.items.filter((i) => i.id !== item.id) }));
+    void run(
+      async () => void (await listsApi.removeItem(listId, item.id)),
+      () => save((d) => (d.items.some((i) => i.id === item.id) ? d : { ...d, items: [...d.items, item] })),
+    );
   }
 
   if (editing) {

@@ -77,8 +77,13 @@ function InvitePanel() {
     }
   }
   async function revoke(token: string) {
-    await api(`/api/invites/${encodeURIComponent(token)}`, { method: 'DELETE' });
-    setInvites((xs) => xs.filter((x) => x.token !== token));
+    setError(null);
+    try {
+      await api(`/api/invites/${encodeURIComponent(token)}`, { method: 'DELETE' });
+      setInvites((xs) => xs.filter((x) => x.token !== token));
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
   async function copy(token: string) {
     const link = `${location.origin}/register?invite=${encodeURIComponent(token)}`;
@@ -154,10 +159,16 @@ const PAPERS: Array<{ id: PaperStyle; label: string }> = [
 ];
 
 function AppearancePanel() {
-  const { settings, update } = useSettings();
+  const { settings, update: save } = useSettings();
+  const [error, setError] = useState<string | null>(null);
   if (!settings) return null;
+  const update = (patch: Parameters<typeof save>[0]) => {
+    setError(null);
+    save(patch).catch((e: Error) => setError(`Impostazione non salvata: ${e.message}`));
+  };
   return (
     <section className="sheet p-6 space-y-6">
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div>
         <h2 className="font-display text-lg text-accent">Tema</h2>
         <div className="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label="Tema">
@@ -214,7 +225,7 @@ function AppearancePanel() {
           <Toggle label="Frase del giorno" checked={settings.showQuote} onChange={(v) => update({ showQuote: v })} />
           <Toggle
             label="Meteo"
-            hint="Le previsioni automatiche arrivano con la Fase 3."
+            hint="Previsioni della località scelta qui sotto."
             checked={settings.showWeather}
             onChange={(v) => update({ showWeather: v })}
           />

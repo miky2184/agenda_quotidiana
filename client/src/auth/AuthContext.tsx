@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api, ApiError, type User } from '../lib/api';
 import { drafts } from '../lib/drafts';
 import { destroyLocal, openLocal } from '../lib/local';
+import { syncStatus } from '../lib/syncStatus';
 
 // Ultimo utente autenticato su questo dispositivo (solo anagrafica, nessun contenuto):
 // permette di aprire l'agenda offline, dove /api/auth/me non è raggiungibile.
@@ -35,6 +36,22 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+/**
+ * Logout il cui POST non è arrivato al server (offline): il cookie di sessione è httpOnly e resterebbe
+ * valido, riaprendo l'account al prossimo avvio. Lo si ritenta prima di qualsiasi altra richiesta.
+ */
+const PENDING_LOGOUT = 'agenda_pending_logout';
+async function finishPendingLogout(): Promise<boolean> {
+  if (!localStorage.getItem(PENDING_LOGOUT)) return true;
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch (e) {
+    if (!(e instanceof ApiError)) return false; // ancora offline
+  }
+  localStorage.removeItem(PENDING_LOGOUT);
+  return true;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null>(null);
   // Il DB locale (`agenda_db_<user_id>`) si apre prima che qualsiasi pagina lo usi.
@@ -49,6 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
+        if (!(await finishPendingLogout())) {
+          // Uscita non ancora confermata dal server e niente rete: si resta fuori.
+          setLoading(false);
+          return;
+        }
         const { user } = await api<{ user: User }>('/api/auth/me');
         setUser(user);
       } catch (e) {
@@ -74,11 +96,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const { user } = await api<{ user: User }>('/api/auth/login', { body: { username, password } });
+    localStorage.removeItem(PENDING_LOGOUT); // nuova sessione: il vecchio logout non va più ritentato
     setUser(user);
   }, [setUser]);
 
   const register = useCallback<AuthState['register']>(async (input) => {
     const { user } = await api<{ user: User }>('/api/auth/register', { body: input });
+    localStorage.removeItem(PENDING_LOGOUT); // nuova sessione: il vecchio logout non va più ritentato
     setNeedsSetup(false);
     setUser(user);
   }, [setUser]);
@@ -88,7 +112,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const ok = window.confirm('Alcune modifiche non sono ancora state sincronizzate con il server e andranno perse. Uscire comunque?');
       if (!ok) return;
     }
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch (e) {
+      // Server irraggiungibile: si chiude la sessione al prossimo avvio con la rete.
+      if (!(e instanceof ApiError)) localStorage.setItem(PENDING_LOGOUT, '1');
+    }
+    syncStatus.reset();
     // Privacy: nessun contenuto dell'utente resta sul dispositivo dopo il logout.
     if (user) await destroyLocal(user.id);
     setUser(null);

@@ -34,7 +34,9 @@ export function tagRegex(tags: readonly string[], global = false): RegExp | null
   // I nomi validi contengono solo lettere, cifre, "_" e "-": nessun carattere speciale da escapare
   // tranne "-", innocuo fuori dalle classi.
   const safe = tags.filter((t) => TAG_NAME_RE.test(t));
-  const re = safe.length ? new RegExp(`(^|\\s)#(?:${safe.join('|')})(?![\\p{L}\\p{N}_])`, global ? 'giu' : 'iu') : null;
+  // Stessi confini di TAG_RE (extract.ts): prima spazio o ([{"'«“, dopo niente lettere/cifre/_/-
+  // (così #spesa-casa è un altro tag, e (#todo) vale come #todo).
+  const re = safe.length ? new RegExp(`(^|[\\s([{"'«“])#(?:${safe.join('|')})(?![\\p{L}\\p{N}_-])`, global ? 'giu' : 'iu') : null;
   if (cache.size > 500) cache.clear();
   cache.set(k, re);
   return re;

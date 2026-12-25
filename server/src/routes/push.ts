@@ -5,6 +5,7 @@ import { db } from '../db/client.js';
 import { pushSubscriptions, userSettings } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { getVapidPublicKey, sendToUser } from '../services/push.js';
+import { assertPublic, UnsafeUrlError } from '../lib/safeFetch.js';
 import { sendEmail, sendTelegram, smtpConfigured, TELEGRAM_CHAT_RE, TELEGRAM_TOKEN_RE } from '../services/fallback.js';
 
 const subscribeSchema = z.object({
@@ -53,6 +54,12 @@ export async function pushRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success) return reply.code(400).send({ error: 'Sottoscrizione non valida' });
     const { endpoint, keys, label } = parsed.data;
     const userId = req.user!.id;
+    // Gli endpoint push sono servizi pubblici (Apple, Google, Mozilla): mai indirizzi della rete interna.
+    try {
+      await assertPublic(new URL(endpoint));
+    } catch (e) {
+      return reply.code(400).send({ error: e instanceof UnsafeUrlError ? 'Endpoint non valido' : 'Endpoint non raggiungibile' });
+    }
     // Lo stesso browser può passare a un altro utente (logout/login): l'endpoint segue l'ultimo.
     await db
       .insert(pushSubscriptions)

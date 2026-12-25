@@ -173,7 +173,7 @@ function ActiveReminders() {
             <button className="btn-ghost !p-1.5" aria-label={`Sospendi ${r.title}`} title="Sospendi" onClick={() => act(async () => { await remindersApi.update(r.id, { isActive: false }); drop(r.id); })}>
               <Pause size={15} />
             </button>
-            <button className="btn-ghost !p-1.5 text-danger" aria-label={`Elimina ${r.title}`} title="Elimina" onClick={() => act(async () => { await remindersApi.remove(r.id); drop(r.id); })}>
+            <button className="btn-ghost !p-1.5 text-danger" aria-label={`Elimina ${r.title}`} title="Elimina" onClick={() => window.confirm(`Eliminare il promemoria «${r.title}»?`) && act(async () => { await remindersApi.remove(r.id); drop(r.id); })}>
               <Trash2 size={15} />
             </button>
           </li>

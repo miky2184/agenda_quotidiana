@@ -32,11 +32,12 @@ export function PlacePicker({ onPick, onClose }: { onPick: (p: Place) => void; o
   useEffect(() => {
     const term = q.trim();
     setError(null);
+    const n = ++seq.current; // anche sotto le 3 lettere: le risposte delle ricerche precedenti vanno ignorate
     if (term.length < 3 || !online) {
       setResults(null);
+      setLoading((l) => (l === 'search' ? null : l));
       return;
     }
-    const n = ++seq.current;
     const t = window.setTimeout(async () => {
       setLoading('search');
       try {

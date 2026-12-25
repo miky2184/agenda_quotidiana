@@ -26,8 +26,10 @@ const purgeTimer = setInterval(() => purgeExpiredSessions().catch((e) => app.log
 purgeTimer.unref();
 
 // Calendari .ics: sincronizzazione ogni 15 minuti (+ una subito dopo l'avvio).
-cron.schedule('*/15 * * * *', () => void syncAllFeeds(app.log), { noOverlap: true });
-setTimeout(() => void syncAllFeeds(app.log), 10_000).unref();
+// Un errore fuori dal singolo feed (es. database irraggiungibile) non deve far cadere il processo.
+const syncFeeds = () => void syncAllFeeds(app.log).catch((e) => app.log.error(e, 'sincronizzazione calendari non riuscita'));
+cron.schedule('*/15 * * * *', syncFeeds, { noOverlap: true });
+setTimeout(syncFeeds, 10_000).unref();
 
 // Promemoria: ogni minuto invia quelli scaduti e pianifica la ricorrenza successiva.
 cron.schedule('* * * * *', () => void processDueReminders(app.log).catch((e) => app.log.error(e)), { noOverlap: true });

@@ -38,7 +38,12 @@ export function WeatherPanel() {
   if (!settings) return null;
 
   async function choose(p: Place) {
-    await update({ weatherCity: p.name, weatherLat: p.lat, weatherLon: p.lon });
+    try {
+      await update({ weatherCity: p.name, weatherLat: p.lat, weatherLon: p.lon });
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     setQ('');
     setResults([]);
     setSaved(true);
