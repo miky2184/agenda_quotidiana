@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Check, Copy, LogOut, Plus, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, LogOut, Plus, Trash2, UserRound } from 'lucide-react';
+import { useOnline, useSyncState } from '../lib/syncStatus';
 import { useAuth } from '../auth/AuthContext';
 import { useSettings, type PaperStyle, type Theme } from '../settings/SettingsContext';
 import { api, type User } from '../lib/api';
@@ -42,9 +43,38 @@ export function SettingsPage() {
         <WeatherPanel />
         <CalendarPanel />
         <NotificationsPanel />
+        <ExportPanel />
         {user?.role === 'admin' && <InvitePanel />}
       </main>
     </div>
+  );
+}
+
+/** Copia completa dei propri dati: pagine in Markdown, foto, schizzi e tutto il resto in JSON. */
+function ExportPanel() {
+  const online = useOnline();
+  const sync = useSyncState();
+  return (
+    <section className="sheet p-6">
+      <h2 className="font-display text-lg text-accent">I tuoi dati</h2>
+      <p className="text-sm text-ink-soft mt-1">
+        Scarica un archivio ZIP con tutte le tue giornate in Markdown (leggibili con qualsiasi editor), le foto, gli schizzi,
+        le attività, i promemoria, le liste e i luoghi. Le righe #privato sono incluse: conservalo in un posto sicuro.
+      </p>
+      {sync !== 'synced' && (
+        <p className="mt-2 text-xs text-danger">Alcune modifiche non sono ancora sul server: l'archivio non le conterrebbe.</p>
+      )}
+      <a
+        href="/api/export"
+        download
+        aria-disabled={!online}
+        onClick={(e) => !online && e.preventDefault()}
+        className={`mt-4 btn-ghost -ml-2 inline-flex items-center gap-2 text-sm ${online ? '' : 'opacity-50 pointer-events-none'}`}
+      >
+        <Download size={16} /> Scarica i miei dati
+      </a>
+      {!online && <p className="mt-1 text-xs text-ink-soft">Serve la connessione al server.</p>}
+    </section>
   );
 }
 

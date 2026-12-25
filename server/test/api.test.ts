@@ -1,0 +1,195 @@
+/**
+ * Test delle API su un PostgreSQL vero, con l'app costruita come in produzione (senza aprire porte).
+ * Girano solo con TEST_DATABASE_URL, che deve puntare a un database il cui nome contiene "test":
+ * all'inizio viene svuotato completamente.
+ *
+ *   TEST_DATABASE_URL=postgres://postgres@localhost:5432/agenda_test npm test --workspace server
+ */
+import fs from 'node:fs/promises';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import sharp from 'sharp';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { doc, P, readZip } from './helpers.js';
+
+// L'OCR (Tesseract) non serve qui e continuerebbe a girare dopo la fine dei test.
+vi.mock('../src/services/ocr.js', () => ({ kickOcr: () => {} }));
+
+const DB_URL = process.env.TEST_DATABASE_URL;
+const DATE = '2026-12-25';
+
+describe.skipIf(!DB_URL)('API', () => {
+  let app: FastifyInstance;
+  let close: () => Promise<void>;
+  let admin = '';
+  let anna = '';
+
+  const cookieOf = (res: LightMyRequestResponse) => {
+    const c = res.cookies.find((x) => x.name === 'agenda_session');
+    if (!c) throw new Error(`nessun cookie di sessione (HTTP ${res.statusCode}: ${res.body})`);
+    return `agenda_session=${c.value}`;
+  };
+  const call = (cookie: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: object) =>
+    app.inject({ method, url, payload, headers: cookie ? { cookie } : {} });
+
+  beforeAll(async () => {
+    const name = new URL(DB_URL!).pathname.slice(1);
+    if (!/test/i.test(name)) throw new Error(`TEST_DATABASE_URL deve puntare a un database di prova (nome con "test"), non a "${name}"`);
+    const { sql } = await import('../src/db/client.js');
+    await sql.unsafe('DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
+    const { runMigrations } = await import('../src/db/migrate.js');
+    const { seedStaticTables } = await import('../src/db/seed.js');
+    await runMigrations();
+    await seedStaticTables();
+    const { config } = await import('../src/config.js');
+    await fs.mkdir(config.uploadsDir, { recursive: true });
+    const { buildApp } = await import('../src/app.js');
+    app = await buildApp();
+    await app.ready();
+    close = async () => {
+      await app.close();
+      await sql.end({ timeout: 5 });
+      await fs.rm(config.uploadsDir, { recursive: true, force: true });
+    };
+  });
+
+  afterAll(async () => {
+    await close?.();
+  });
+
+  it('primo avvio: serve la configurazione, poi il primo utente diventa amministratore', async () => {
+    const status = await app.inject({ method: 'GET', url: '/api/auth/status' });
+    expect(status.json()).toMatchObject({ needsSetup: true });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'miky', displayName: 'Miky', password: 'password-di-prova' },
+    });
+    expect(res.statusCode).toBeLessThan(300);
+    admin = cookieOf(res);
+    const me = await call(admin, 'GET', '/api/auth/me');
+    expect(me.json().user).toMatchObject({ username: 'miky', role: 'admin' });
+  });
+
+  it('senza sessione niente dati', async () => {
+    expect((await call('', 'GET', `/api/pages/${DATE}`)).statusCode).toBe(401);
+    expect((await call('', 'GET', '/api/export')).statusCode).toBe(401);
+  });
+
+  it('registrazione solo su invito', async () => {
+    const denied = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { username: 'intruso', displayName: 'X', password: 'password-di-prova' } });
+    expect(denied.statusCode).toBe(403);
+    const invite = await call(admin, 'POST', '/api/invites', { expiresInDays: 1 });
+    const token = invite.json().invite.token as string;
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'anna', displayName: 'Anna', password: 'password-di-prova', inviteCode: token },
+    });
+    anna = cookieOf(res);
+    // Invito monouso.
+    const again = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { username: 'altro', displayName: 'Y', password: 'password-di-prova', inviteCode: token } });
+    expect(again.statusCode).toBe(403);
+  });
+
+  let updatedAt = '';
+
+  it('salvataggio della pagina: attività dalle righe #todo', async () => {
+    const res = await call(admin, 'PUT', `/api/pages/${DATE}`, {
+      contentJson: doc(P('Natale #Famiglia: pranzo dalla zia', 'b1'), P('comprare il panettone #todo', 'b2'), P('codice 4455 #privato', 'b3')),
+      baseUpdatedAt: null,
+    });
+    expect(res.statusCode).toBe(200);
+    updatedAt = res.json().updatedAt;
+    expect(res.json().tasks.map((t: { title: string }) => t.title)).toEqual(['comprare il panettone']);
+    const page = (await call(admin, 'GET', `/api/pages/${DATE}`)).json();
+    expect(page.updatedAt).toBe(updatedAt);
+    expect(JSON.stringify(page.contentJson)).toContain('pranzo dalla zia');
+  });
+
+  it('salvataggio su una versione vecchia: 409 con la versione del server, nessuna sovrascrittura', async () => {
+    const second = await call(admin, 'PUT', `/api/pages/${DATE}`, {
+      contentJson: doc(P('Natale #Famiglia: pranzo dalla zia con le lasagne', 'b1'), P('comprare il panettone #todo', 'b2'), P('codice 4455 #privato', 'b3')),
+      baseUpdatedAt: updatedAt,
+    });
+    expect(second.statusCode).toBe(200);
+    const stale = await call(admin, 'PUT', `/api/pages/${DATE}`, { contentJson: doc(P('versione vecchia', 'b1')), baseUpdatedAt: updatedAt });
+    expect(stale.statusCode).toBe(409);
+    expect(JSON.stringify(stale.json().contentJson)).toContain('lasagne');
+    const page = (await call(admin, 'GET', `/api/pages/${DATE}`)).json();
+    expect(JSON.stringify(page.contentJson)).toContain('lasagne');
+  });
+
+  it('agende separate: un familiare non vede le pagine degli altri', async () => {
+    const page = (await call(anna, 'GET', `/api/pages/${DATE}`)).json();
+    expect(JSON.stringify(page.contentJson ?? {})).not.toContain('lasagne');
+  });
+
+  it('foto: caricata e servita solo al proprietario', async () => {
+    const jpeg = await sharp({ create: { width: 32, height: 24, channels: 3, background: '#a33' } }).jpeg().toBuffer();
+    const boundary = '----agendatest';
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="foto.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`),
+      jpeg,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/attachments?date=${DATE}`,
+      payload: body,
+      headers: { cookie: admin, 'content-type': `multipart/form-data; boundary=${boundary}` },
+    });
+    expect(res.statusCode).toBe(201);
+    const list = (await call(anna, 'GET', `/api/attachments?date=${DATE}`)).json();
+    expect(JSON.stringify(list)).not.toContain(res.json().id);
+  });
+
+  it('esportazione: archivio ZIP completo dei propri dati, e solo di quelli', async () => {
+    const res = await call(admin, 'GET', '/api/export');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('application/zip');
+    expect(res.headers['content-disposition']).toMatch(/attachment; filename="agenda-\d{4}-\d{2}-\d{2}\.zip"/);
+    const files = readZip(res.rawPayload);
+    const md = files.get(`pagine/2026/${DATE}.md`)?.toString();
+    expect(md).toBeDefined();
+    expect(md).toMatch(/^# Venerdì 25 dicembre 2026/);
+    expect(md).toContain('pranzo dalla zia con le lasagne');
+    expect(md).toContain('## Foto');
+    const photos = [...files.keys()].filter((k) => k.startsWith(`foto/${DATE}/`));
+    expect(photos).toHaveLength(1);
+    expect(files.get(photos[0]!)!.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8])); // JPEG
+    const pages = JSON.parse(files.get('dati/pagine.json')!.toString());
+    expect(pages).toHaveLength(1);
+    expect(JSON.parse(files.get('dati/attivita.json')!.toString())[0].title).toBe('comprare il panettone');
+    const settings = files.get('dati/impostazioni.json')!.toString();
+    expect(settings).not.toContain('telegramBotToken');
+    expect(files.get('LEGGIMI.txt')!.toString()).toContain('1 pagine, 1 foto');
+
+    const other = readZip((await call(anna, 'GET', '/api/export')).rawPayload);
+    expect([...other.keys()].some((k) => k.startsWith('pagine/'))).toBe(false);
+    expect([...other.values()].some((b) => b.toString().includes('lasagne'))).toBe(false);
+  });
+
+  it('calendari: niente URL della rete interna', async () => {
+    const res = await call(admin, 'POST', '/api/calendar/feeds', { name: 'x', icalUrl: 'http://[::ffff:127.0.0.1]/cal.ics' });
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.body).toContain('rete interna');
+  });
+
+  it('promemoria: modifica vuota invariata, sospensione con nuova data', async () => {
+    const created = await call(admin, 'POST', '/api/reminders', { date: DATE, title: 'panettone', blockId: 'b2', triggerAt: '2027-01-10T09:00:00+01:00' });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().reminder.id as string;
+    const same = await call(admin, 'PATCH', `/api/reminders/${id}`, {});
+    expect(same.statusCode).toBe(200);
+    expect(same.json().reminder.title).toBe('panettone');
+    const paused = await call(admin, 'PATCH', `/api/reminders/${id}`, { triggerAt: '2027-01-11T09:00:00+01:00', isActive: false });
+    expect(paused.json().reminder.isActive).toBe(false);
+    // Un altro utente non può toccarlo.
+    expect((await call(anna, 'PATCH', `/api/reminders/${id}`, { title: 'mio' })).statusCode).toBe(404);
+  });
+
+  it('logout: la sessione non vale più', async () => {
+    expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
+    expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);
+  });
+});

@@ -40,7 +40,21 @@ npm run dev:client            # Vite su :5173, con proxy /api → :3000
 
 Apri http://localhost:5173. Al primo avvio, quando la tabella `users` è vuota, compare **Crea il primo account**: quell'account diventa `admin`.
 
-Comandi utili: `npm run build`, `npm run typecheck`, `npm run db:migrate`, `npm run db:seed`.
+Comandi utili: `npm run build`, `npm run typecheck`, `npm test`, `npm run db:migrate`, `npm run db:seed`.
+
+### Test
+
+`npm test` lancia i test di server e client (Vitest):
+
+- **unitari**, sempre: unione delle versioni tra dispositivi, tag, ricorrenze dei promemoria, protezione SSRF, testo per l'AI, Markdown e ZIP dell'esportazione;
+- **API**, solo se `TEST_DATABASE_URL` punta a un database di prova: l'app viene costruita come in produzione e si provano registrazione e inviti, salvataggio con conflitto (409), separazione tra familiari, foto, esportazione, promemoria e logout. **Il database viene svuotato**: il nome deve contenere `test`.
+
+```bash
+createdb agenda_test
+TEST_DATABASE_URL=postgres://postgres@localhost:5432/agenda_test npm test
+```
+
+Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workflows/ci.yml`, con PostgreSQL 18), insieme a typecheck e build.
 
 ## Autenticazione
 
@@ -277,4 +291,44 @@ Aggiungi anche `ollama-models:` sotto `volumes:`. Nel `.env` metti `AI_PROVIDER=
 4. **Avvio**: `docker compose up -d --build`. Il container ascolta solo su `127.0.0.1:3000` e all'avvio applica migrazioni e seed.
 5. **Nginx**: copia `deploy/nginx.conf.example`, poi esegui `sudo nginx -t && sudo systemctl reload nginx`.
 
-Per il backup bastano `pg_dump agenda` e `/srv/agenda/uploads`.
+## Backup
+
+Due livelli, complementari.
+
+**1. Backup notturno del server** (`deploy/backup.sh`): ogni notte crea in `/srv/agenda/backups/AAAA-MM-GG_HHMM/`
+- `db.dump`: `pg_dump` del database in formato custom, verificato con `pg_restore --list` subito dopo;
+- `uploads/`: foto, schizzi e chiavi VAPID delle notifiche. I file già presenti nel backup precedente sono hard link, quindi ogni notte occupa solo lo spazio delle foto nuove.
+
+Tiene gli ultimi 14 backup e il primo di ogni mese per 12 mesi. Installazione sul NUC (dalla cartella del repository):
+
+```bash
+sudo install -m 755 deploy/backup.sh /usr/local/sbin/agenda-backup
+sudo install -m 644 deploy/agenda-backup.service deploy/agenda-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now agenda-backup.timer
+sudo systemctl start agenda-backup.service && journalctl -u agenda-backup -n 20
+```
+
+Le impostazioni predefinite valgono per il deploy descritto sopra (database `agenda`, cluster sulla porta 5433, upload in `/srv/agenda/uploads`). Per cambiarle crea `/etc/default/agenda-backup`, per esempio:
+
+```bash
+PG_PORT=5433
+KEEP_DAYS=14
+KEEP_MONTHS=12
+# Copia su un secondo disco: un backup sullo stesso disco non protegge da un guasto del disco.
+OFFSITE_DIR=/media/backup-usb/agenda
+```
+
+`systemctl list-timers agenda-backup` mostra la prossima esecuzione; `/srv/agenda/backups/ULTIMO_BACKUP` contiene la data dell'ultimo riuscito. Il file `.env` non è incluso: salvane una copia a parte, una volta.
+
+**Ripristino** (es. da `2026-12-25_0315`):
+
+```bash
+docker compose stop agenda
+sudo -u postgres dropdb -p 5433 agenda
+sudo -u postgres createdb -p 5433 -O agenda agenda
+sudo -u postgres pg_restore -p 5433 -d agenda /srv/agenda/backups/2026-12-25_0315/db.dump
+sudo rsync -a --delete /srv/agenda/backups/2026-12-25_0315/uploads/ /srv/agenda/uploads/
+docker compose start agenda
+```
+
+**2. Esportazione personale**: in *Impostazioni → I tuoi dati* ogni familiare scarica un archivio ZIP con le sue giornate in Markdown (leggibili con qualsiasi editor, anche senza l'app), le foto, gli schizzi in SVG e tutti i dati in JSON (attività, promemoria, liste, luoghi, calendari, impostazioni). Non contiene password, sessioni né il token di Telegram. Massimo 5 esportazioni l'ora per utente.

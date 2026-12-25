@@ -1,0 +1,11 @@
+# Ogni notte alle 03:15; se il NUC era spento, appena si riaccende.
+[Unit]
+Description=Backup notturno Agenda Quotidiana
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

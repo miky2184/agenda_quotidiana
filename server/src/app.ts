@@ -27,6 +27,7 @@ import { voiceRoutes } from './routes/voice.js';
 import { aiRoutes } from './routes/ai.js';
 import { listRoutes } from './routes/lists.js';
 import { placeRoutes } from './routes/places.js';
+import { exportRoutes } from './routes/export.js';
 
 const PROXY_HOPS = Math.max(0, Number(process.env.TRUST_PROXY_HOPS ?? 1) || 0);
 
@@ -70,6 +71,7 @@ export async function buildApp() {
   await app.register(aiRoutes);
   await app.register(listRoutes);
   await app.register(placeRoutes);
+  await app.register(exportRoutes);
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');
