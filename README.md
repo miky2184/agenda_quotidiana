@@ -100,6 +100,10 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET/POST | `/api/calendar/feeds` | calendari `.ics` (l'aggiunta sincronizza subito e rifiuta URL non validi) |
 | PATCH/DELETE | `/api/calendar/feeds/:id` | nome e colore / rimozione |
 | POST | `/api/calendar/feeds/:id/sync` | sincronizzazione manuale |
+| GET/PUT/DELETE · POST | `/api/calendar/events/:id` · `/api/calendar/events` | eventi creati nell'app (`{title, location, notes, allDay, startDate, startTime, endDate, endTime, recurrence, until, alertMinutes, color, memberIds}`; modifica ed eliminazione solo per chi l'ha creato) |
+| POST | `/api/calendar/events/:id/leave` | toglie dalla propria agenda un evento ricevuto in condivisione |
+| GET/POST/DELETE | `/api/calendar/ics-link` | link `.ics` personale: stato / nuovo link (sostituisce il precedente) / disattiva |
+| GET | `/api/calendar/ics/:codice.ics` | pubblico con il codice: calendario iCalendar in sola lettura con i propri eventi e quelli condivisi |
 | GET | `/api/library` · `/api/library/:year` | volumi per anno / giorni scritti dell'anno |
 | GET | `/api/overview?from=&to=` | riepilogo di più giorni (max 42) per le viste settimana e mese: prime righe degli appunti (senza #privato), attività, eventi, promemoria con le ricorrenze, meteo salvato, foto e schizzi |
 | GET | `/api/export` | archivio ZIP con tutti i dati dell'utente |
@@ -191,6 +195,18 @@ Un raccoglitore di link da leggere dopo (`/links`, icona del segnalibro nell'int
 - **Computer**: un segnalibro da trascinare nella barra dei preferiti, oppure si incolla il link.
 - L'anteprima segue le regole dei calendari: niente indirizzi della rete interna, redirect controllati, tempo e dimensione limitati. Le immagini restano sul sito d'origine (caricate senza referrer). I link sono nell'esportazione ZIP (`dati/link.json`).
 - La migrazione `0011` crea le tabelle `saved_links` e `api_tokens`; la `0012` aggiunge i #tag dei link (ricavati anche dalle note già scritte) e il collegamento tra voci di lista e link: partono da sole all'avvio.
+
+## Eventi nell'app
+
+Oltre ai calendari `.ics` in sola lettura, gli eventi si creano nell'agenda: nella pagina del giorno, sezione *Calendario*, il **+** (o *Aggiungi un evento*); toccando un evento creato nell'app lo si riapre.
+
+- **Evento**: titolo, a orario o tutto il giorno (anche su più giorni), luogo, note e colore. Cambiando l'inizio la fine si sposta con lui.
+- **Ripetizione**: ogni giorno, settimana, mese o anno, con una data di fine facoltativa. Resta alla stessa ora anche col cambio dell'ora legale; come nei calendari, «ogni mese il 31» salta i mesi corti e il 29 febbraio compare solo negli anni bisestili. Modificare o eliminare un evento ripetuto vale per tutte le ripetizioni.
+- **Avviso**: una notifica push all'ora dell'evento o da 5 minuti a un giorno prima (per gli eventi di tutto il giorno: il giorno stesso, il giorno prima o una settimana prima, alle 9:00). Se l'ora dell'avviso è già passata quando crei l'evento, arriva subito; se il server era spento, arriva solo se l'evento non è già finito. Senza dispositivi push usa il canale di riserva.
+- **Condivisione**: scegliendo dei familiari l'evento compare anche nella loro agenda (come «Agenda di …») e ricevono l'avviso. Solo chi l'ha creato lo modifica; gli altri possono toglierlo dalla propria agenda.
+- **Calendario dell'iPhone**: in *Impostazioni → Calendari → Eventi dell'Agenda sull'iPhone* si crea un link personale `.ics` da abbonare (*Apri nel Calendario*, poi *Iscriviti*), con i propri eventi e quelli condivisi; funziona anche con Google Calendar. È in sola lettura e senza avvisi (li manda già l'app). Il link si vede solo appena creato, nel database c'è solo l'impronta SHA-256; crearne uno nuovo disattiva il vecchio.
+- Gli eventi compaiono nelle viste giorno, settimana e mese e nella stampa, accanto a quelli dei calendari `.ics`, e sono nell'esportazione ZIP (`dati/eventi.json`).
+- La migrazione `0015` crea le tabelle `app_events`, `app_event_members` ed `event_feed_tokens`: parte da sola all'avvio.
 
 ## Ricerca con filtri
 

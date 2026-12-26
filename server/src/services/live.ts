@@ -8,7 +8,7 @@
  * problema: alla riconnessione il client riallinea tutto, e il controllo periodico resta come rete.
  */
 
-export type LiveEventType = 'page' | 'tasks' | 'reminders' | 'photos' | 'lists' | 'links';
+export type LiveEventType = 'page' | 'tasks' | 'reminders' | 'photos' | 'lists' | 'links' | 'events';
 
 export interface LiveEvent {
   type: LiveEventType;

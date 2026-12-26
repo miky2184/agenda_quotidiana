@@ -1,4 +1,5 @@
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
+import { withAppEvents } from '../services/appEvents.js';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
 import { dailyPages, dailyTasks, reminders } from '../db/schema.js';
@@ -21,7 +22,7 @@ export interface OverviewDay {
   sketches: number;
   weather: { code: number; min: number | null; max: number | null } | null;
   tasks: { id: string; title: string; isCompleted: boolean; fromNotes: boolean; rolledOverTo: string | null; dueDate: string | null; recurring: boolean }[];
-  events: { id: string; summary: string; start: string; end: string; allDay: boolean; color: string; calendar: string; continues: boolean }[];
+  events: { id: string; summary: string; start: string; end: string; allDay: boolean; color: string; calendar: string; continues: boolean; eventId?: string }[];
   reminders: { id: string; title: string; at: string; critical: boolean; recurring: boolean }[];
 }
 
@@ -70,7 +71,7 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
         .from(dailyTasks)
         .where(and(eq(dailyTasks.userId, userId), gte(dailyTasks.pageDate, from), lte(dailyTasks.pageDate, to)))
         .orderBy(asc(dailyTasks.pageDate), asc(dailyTasks.position), asc(dailyTasks.createdAt)),
-      db.execute<{ id: string; summary: string; start_at: string; end_at: string; is_all_day: boolean; color: string; feed_name: string }>(sql`
+      withAppEvents(db.execute<{ id: string; summary: string; start_at: string; end_at: string; is_all_day: boolean; color: string; feed_name: string }>(sql`
         SELECT e.id, e.summary, e.start_at, e.end_at, e.is_all_day, f.color, f.name AS feed_name
         FROM calendar_events e
         JOIN calendar_feeds f ON f.id = e.feed_id AND f.user_id = e.user_id
@@ -84,7 +85,7 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
                      OR e.start_at >= (${from}::date::timestamp AT TIME ZONE ${APP_TZ})))
           )
         ORDER BY e.is_all_day DESC, e.start_at ASC
-        LIMIT 1000`),
+        LIMIT 1000`), userId, from, to),
       db
         .select({
           id: reminders.id,
@@ -137,6 +138,7 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
           color: e.color,
           calendar: e.feed_name,
           continues: day !== span.first,
+          ...('event_id' in e && e.event_id ? { eventId: e.event_id } : {}),
         });
       }
     }

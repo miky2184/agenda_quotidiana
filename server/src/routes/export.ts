@@ -14,6 +14,7 @@ import {
   recurringTasks,
   savedLinks,
   savedSearches,
+  appEvents,
   listItems,
   listMembers,
   lists,
@@ -176,6 +177,21 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
     .from(savedLinks)
     .where(eq(savedLinks.userId, userId))
     .orderBy(asc(savedLinks.savedAt));
+  const events = await db
+    .select({
+      title: appEvents.title,
+      location: appEvents.location,
+      notes: appEvents.notes,
+      startAt: appEvents.startAt,
+      endAt: appEvents.endAt,
+      allDay: appEvents.allDay,
+      recurrence: appEvents.recurrence,
+      until: appEvents.until,
+      alertMinutes: appEvents.alertMinutes,
+    })
+    .from(appEvents)
+    .where(eq(appEvents.ownerId, userId))
+    .orderBy(asc(appEvents.startAt));
   const searches = await db
     .select({ name: savedSearches.name, query: savedSearches.query, period: savedSearches.period, from: savedSearches.fromDate, to: savedSearches.toDate, kinds: savedSearches.kinds })
     .from(savedSearches)
@@ -267,6 +283,7 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
   await zip.addFile('dati/ricorrenti.json', json(recurring));
   await zip.addFile('dati/link.json', json(links));
   await zip.addFile('dati/ricerche.json', json(searches));
+  await zip.addFile('dati/eventi.json', json(events));
   const counts = {
     pages: pages.length,
     photos: photos.length - missing.length,

@@ -8,7 +8,7 @@ import { uuid } from './uuid';
  * riconnessione arriva un evento `resync` (si riallinea tutto: qualcosa può essere sfuggito).
  * Il controllo periodico delle pagine resta come rete di sicurezza quando la connessione non c'è.
  */
-export type LiveEventType = 'page' | 'tasks' | 'reminders' | 'photos' | 'lists' | 'links' | 'resync';
+export type LiveEventType = 'page' | 'tasks' | 'reminders' | 'photos' | 'lists' | 'links' | 'events' | 'resync';
 
 export interface LiveEvent {
   type: LiveEventType;

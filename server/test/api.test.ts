@@ -792,6 +792,95 @@ describe.skipIf(!DB_URL)('API', () => {
     }
   });
 
+  it('eventi creati nell’app: condivisi, ripetuti, con avviso e link .ics', async () => {
+    const { localParts } = await import('../src/lib/eventTime.js');
+    const { processEventAlerts, setEventSenderForTests } = await import('../src/services/appEvents.js');
+    const family = (await call(admin, 'GET', '/api/family')).json().users as { id: string; displayName: string }[];
+    const annaId = family.find((u) => u.displayName === 'Anna')!.id;
+    const D = '2027-03-10';
+
+    // Validazione.
+    expect((await call(admin, 'POST', '/api/calendar/events', { title: '', startDate: D, startTime: '10:00' })).statusCode).toBe(400);
+    expect((await call(admin, 'POST', '/api/calendar/events', { title: 'X', startDate: D })).json().error).toBe('Indica l’ora di inizio');
+    expect((await call(admin, 'POST', '/api/calendar/events', { title: 'X', startDate: D, startTime: '10:00', endDate: '2027-03-09', endTime: '11:00' })).statusCode).toBe(400);
+    expect((await call(admin, 'POST', '/api/calendar/events', { title: 'X', startDate: D, startTime: '10:00', alertMinutes: 7 })).statusCode).toBe(400);
+
+    // Evento a orario condiviso con Anna.
+    const created = await call(admin, 'POST', '/api/calendar/events', {
+      title: 'Dentista', location: 'Studio Rossi', startDate: D, startTime: '15:30', endTime: '16:30', alertMinutes: 15, memberIds: [annaId, annaId],
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const ev = created.json().event;
+    expect(ev).toMatchObject({ title: 'Dentista', startDate: D, startTime: '15:30', endDate: D, endTime: '16:30', isOwner: true, members: [{ id: annaId, displayName: 'Anna' }] });
+    const dayOf = async (cookie: string, date: string) => (await call(cookie, 'GET', `/api/daily-context/${date}`)).json().events as { eventId?: string; summary: string; owned?: boolean; calendar: string; location?: string }[];
+    expect((await dayOf(admin, D)).find((e) => e.eventId === ev.id)).toMatchObject({ summary: 'Dentista', owned: true, calendar: 'Agenda', location: 'Studio Rossi' });
+    expect((await dayOf(anna, D)).find((e) => e.eventId === ev.id)).toMatchObject({ owned: false, calendar: 'Agenda di Miky' });
+    expect(await dayOf(admin, '2027-03-11')).toEqual([]);
+    // Solo chi l'ha creato lo modifica; Anna può vederlo e toglierlo dalla sua agenda.
+    expect((await call(anna, 'GET', `/api/calendar/events/${ev.id}`)).json().event.isOwner).toBe(false);
+    expect((await call(anna, 'PUT', `/api/calendar/events/${ev.id}`, { title: 'Mio', startDate: D, startTime: '09:00' })).statusCode).toBe(404);
+    expect((await call(anna, 'DELETE', `/api/calendar/events/${ev.id}`)).statusCode).toBe(404);
+    expect((await call(anna, 'POST', `/api/calendar/events/${ev.id}/leave`)).statusCode).toBe(200);
+    expect((await dayOf(anna, D)).some((e) => e.eventId === ev.id)).toBe(false);
+    expect((await call(anna, 'GET', `/api/calendar/events/${ev.id}`)).statusCode).toBe(404);
+
+    // Ripetuto ogni settimana fino a una data, tutto il giorno: nelle viste settimana/mese.
+    const weekly = (await call(admin, 'PUT', `/api/calendar/events/${ev.id}`, {
+      title: 'Corso', allDay: true, startDate: D, recurrence: 'weekly', until: '2027-03-24', memberIds: [annaId],
+    })).json().event;
+    expect(weekly).toMatchObject({ allDay: true, startTime: null, endDate: D, recurrence: 'weekly', until: '2027-03-24' });
+    const ov = (await call(anna, 'GET', '/api/overview?from=2027-03-08&to=2027-04-04')).json();
+    const withCorso = (ov.days as { date: string; events: { summary: string; eventId?: string }[] }[]).filter((d) => d.events.some((e) => e.summary === 'Corso')).map((d) => d.date);
+    expect(withCorso).toEqual(['2027-03-10', '2027-03-17', '2027-03-24']);
+
+    // Avviso: un evento fra 10 minuti con avviso 15 minuti prima parte subito, una volta sola, a tutti.
+    const soon = localParts(new Date(Date.now() + 10 * 60_000));
+    const later = localParts(new Date(Date.now() + 70 * 60_000));
+    const alerted = (await call(admin, 'POST', '/api/calendar/events', {
+      title: 'Partenza', startDate: soon.date, startTime: soon.time, endDate: later.date, endTime: later.time, alertMinutes: 15, memberIds: [annaId],
+    })).json().event;
+    const sent: { userId: string; title: string; body: string; url: string }[] = [];
+    setEventSenderForTests(async (userId, p) => {
+      sent.push({ userId, title: p.title, body: p.body, url: p.url });
+      return 1;
+    });
+    try {
+      await processEventAlerts(app.log);
+      await processEventAlerts(app.log);
+    } finally {
+      setEventSenderForTests(null);
+    }
+    const mine = sent.filter((x) => x.title === '📅 Partenza');
+    expect(mine).toHaveLength(2);
+    expect(mine.map((x) => x.userId)).toContain(annaId);
+    expect(mine[0]!.body).toMatch(/alle \d\d:\d\d$/);
+    expect(mine[0]!.url).toBe(`/day/${soon.date}`);
+
+    // Link .ics: pubblico con il codice, sparisce quando lo elimini; ogni nuovo link sostituisce il vecchio.
+    expect((await call(admin, 'GET', '/api/calendar/ics-link')).json().link).toBeNull();
+    const first = (await call(admin, 'POST', '/api/calendar/ics-link')).json().path as string;
+    expect(first).toMatch(/^\/api\/calendar\/ics\/cal_[A-Za-z0-9_-]{32}\.ics$/);
+    const ics = await app.inject({ method: 'GET', url: first });
+    expect(ics.statusCode).toBe(200);
+    expect(ics.headers['content-type']).toContain('text/calendar');
+    expect(ics.body).toContain('SUMMARY:Corso');
+    expect(ics.body).toContain('RRULE:FREQ=WEEKLY;UNTIL=20270324');
+    expect(ics.body).toContain('SUMMARY:Partenza');
+    // Anna vede nel suo .ics l'evento condiviso, con chi l'ha creato.
+    const annaPath = (await call(anna, 'POST', '/api/calendar/ics-link')).json().path as string;
+    expect((await app.inject({ method: 'GET', url: annaPath })).body).toContain('Evento di Miky');
+    const second = (await call(admin, 'POST', '/api/calendar/ics-link')).json().path as string;
+    expect((await app.inject({ method: 'GET', url: first })).statusCode).toBe(404);
+    expect((await call(admin, 'GET', '/api/calendar/ics-link')).json().link).toMatchObject({ hint: second.slice(-8, -4) });
+    await call(admin, 'DELETE', '/api/calendar/ics-link');
+    expect((await app.inject({ method: 'GET', url: second })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/calendar/ics/indovino.ics' })).statusCode).toBe(404);
+
+    // Eliminazione: sparisce anche per chi lo riceveva.
+    expect((await call(admin, 'DELETE', `/api/calendar/events/${alerted.id}`)).statusCode).toBe(200);
+    expect((await dayOf(anna, soon.date)).some((e) => e.eventId === alerted.id)).toBe(false);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

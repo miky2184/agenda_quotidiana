@@ -10,6 +10,7 @@ import { syncAllFeeds } from './services/calendar.js';
 import { initPush } from './services/push.js';
 import { processDueReminders } from './services/reminders.js';
 import { flushListNotifications, processDueDigests } from './services/notifications.js';
+import { processEventAlerts } from './services/appEvents.js';
 import { kickOcr } from './services/ocr.js';
 import { purgeOrphanSketches } from './routes/sketches.js';
 import { initAi, kickAiIndex } from './services/aiIndex.js';
@@ -37,6 +38,9 @@ cron.schedule('* * * * *', () => void processDueReminders(app.log).catch((e) => 
 
 // Riepilogo mattutino delle scadenze, all'ora scelta da ognuno (controllo ogni minuto).
 cron.schedule('* * * * *', () => void processDueDigests(app.log).catch((e) => app.log.error(e)), { noOverlap: true });
+
+// Avvisi degli eventi creati nell'app (anche quelli condivisi), ogni minuto.
+cron.schedule('* * * * *', () => void processEventAlerts(app.log).catch((e) => app.log.error(e)), { noOverlap: true });
 
 // OCR delle foto: riprende quelle rimaste in coda (riavvio) e ricontrolla ogni 10 minuti.
 setTimeout(() => kickOcr(app.log), 5_000).unref();
