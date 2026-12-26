@@ -46,8 +46,8 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm test`, `npm run db:mig
 
 `npm test` lancia i test di server e client (Vitest):
 
-- **unitari**, sempre: unione delle versioni tra dispositivi, tag, ricorrenze dei promemoria e delle attività, scadenze "entro …", protezione SSRF, testo per l'AI, Markdown e ZIP dell'esportazione;
-- **API**, solo se `TEST_DATABASE_URL` punta a un database di prova: l'app viene costruita come in produzione e si provano registrazione e inviti, salvataggio con conflitto (409), separazione tra familiari, foto, esportazione, promemoria, scadenze, attività ricorrenti e logout. **Il database viene svuotato**: il nome deve contenere `test`.
+- **unitari**, sempre: unione delle versioni tra dispositivi, tag, ricorrenze dei promemoria e delle attività, scadenze "entro …", link condivisi e anteprime, protezione SSRF, testo per l'AI, Markdown e ZIP dell'esportazione;
+- **API**, solo se `TEST_DATABASE_URL` punta a un database di prova: l'app viene costruita come in produzione e si provano registrazione e inviti, salvataggio con conflitto (409), separazione tra familiari, foto, esportazione, promemoria, scadenze, attività ricorrenti, Da leggere con codice personale e logout. **Il database viene svuotato**: il nome deve contenere `test`.
 
 ```bash
 createdb agenda_test
@@ -92,6 +92,11 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET/POST | `/api/tasks/carryover` | attività rimaste aperte nei giorni precedenti / importale (le ricorrenti escluse) |
 | GET/POST | `/api/recurring` | attività ricorrenti / nuova regola (`{title, frequency: daily\|weekly\|monthly, weekdays, monthDay, startDate, endDate}`) |
 | PATCH/DELETE | `/api/recurring/:id` | modifica (vale da oggi in poi) / eliminazione (le copie spuntate restano) |
+| GET/POST | `/api/links?status=unread\|read` · `?date=` · `/api/links` | Da leggere: link salvati (con i conteggi) / salva un link (`{url, note}`; lo stesso link torna in cima) |
+| PATCH/DELETE | `/api/links/:id` | `{read, note, title}` / eliminazione |
+| POST | `/api/links/:id/refresh` | rilegge l'anteprima dalla pagina |
+| GET/POST/DELETE | `/api/tokens` · `/api/tokens/:id` | codici personali per il Comando rapido (il codice si vede solo alla creazione) |
+| POST | `/api/share` | salvataggio dal Comando rapido: `Authorization: Bearer <codice>`, JSON `{url}` o `{text}`; risponde in testo semplice |
 | GET/POST | `/api/calendar/feeds` | calendari `.ics` (l'aggiunta sincronizza subito e rifiuta URL non validi) |
 | PATCH/DELETE | `/api/calendar/feeds/:id` | nome e colore / rimozione |
 | POST | `/api/calendar/feeds/:id/sync` | sincronizzazione manuale |
@@ -173,6 +178,16 @@ Strutture di partenza per gli appunti, personali per ogni familiare: un diario s
 - La copia di un giorno nasce quando quel giorno viene mostrato (pagina, settimana, mese, To-Do di oggi): niente arretrati per i giorni mai aperti. Se un giorno non la spunti si chiude da sola: resta nel suo giorno ma non finisce tra le attività aperte né nel banner "Importa". Eliminare la copia di un giorno salta solo quel giorno.
 - Modificare una regola cambia le copie da oggi in poi non ancora toccate; eliminarla toglie le copie aperte e lascia quelle spuntate come storia. Scadenze e regole sono anche nell'esportazione ZIP (`dati/attivita.json`, `dati/ricorrenti.json`).
 - La migrazione `0010` crea la tabella `recurring_tasks` e aggiunge scadenza e regola di provenienza alle attività: parte da sola all'avvio.
+
+## Da leggere
+
+Un raccoglitore di link da leggere dopo (`/links`, icona del segnalibro nell'intestazione): ogni link è una scheda con titolo, descrizione, immagine e sito, letti dal server sulla pagina (Open Graph o `<title>`), e si apre nel browser. *Da leggere* e *Letti*, una nota facoltativa, ricerca, condivisione e copia del link. Lo stesso link salvato di nuovo non si duplica: torna in cima tra i da leggere. I link salvati in un giorno compaiono anche nella sua pagina.
+
+- **iPhone**: Safari non permette alle PWA di comparire nel menu Condividi, quindi si usa un Comando rapido «Salva nell'Agenda» con un codice personale (*Impostazioni → Salva link da iPhone*, con la guida passo passo). Il codice può solo aggiungere link, si vede una volta sola (nel database c'è solo l'impronta SHA-256) e si elimina quando si vuole; ogni familiare ha il suo.
+- **Android**: l'app installata compare nel menu Condividi (Web Share Target) e apre *Da leggere* con il link pronto.
+- **Computer**: un segnalibro da trascinare nella barra dei preferiti, oppure si incolla il link.
+- L'anteprima segue le regole dei calendari: niente indirizzi della rete interna, redirect controllati, tempo e dimensione limitati. Le immagini restano sul sito d'origine (caricate senza referrer). I link sono nell'esportazione ZIP (`dati/link.json`).
+- La migrazione `0011` crea le tabelle `saved_links` e `api_tokens`: parte da sola all'avvio.
 
 ## Aggiornamenti in tempo reale
 

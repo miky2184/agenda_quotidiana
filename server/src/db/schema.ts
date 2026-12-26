@@ -173,6 +173,41 @@ export const recurringTasks = pgTable('recurring_tasks', {
   updatedAt: updatedAt(),
 });
 
+/** Da leggere: link salvati (vedi services/links.ts). */
+export const savedLinks = pgTable(
+  'saved_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    title: text('title').notNull().default(''),
+    description: text('description').notNull().default(''),
+    imageUrl: text('image_url'),
+    siteName: text('site_name').notNull().default(''),
+    note: text('note').notNull().default(''),
+    source: text('source', { enum: ['app', 'share'] }).notNull().default('app'),
+    savedOn: date('saved_on').notNull(),
+    savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }),
+    fetchError: text('fetch_error'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique('saved_links_user_url_uidx').on(t.userId, t.url)],
+);
+
+/** Codici personali per il Comando rapido: possono solo aggiungere link. */
+export const apiTokens = pgTable('api_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenHint: text('token_hint').notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
 // 6. Push & Promemoria -------------------------------------------------------
 export const pushSubscriptions = pgTable('push_subscriptions', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -8,7 +8,7 @@
  * problema: alla riconnessione il client riallinea tutto, e il controllo periodico resta come rete.
  */
 
-export type LiveEventType = 'page' | 'tasks' | 'reminders' | 'photos' | 'lists';
+export type LiveEventType = 'page' | 'tasks' | 'reminders' | 'photos' | 'lists' | 'links';
 
 export interface LiveEvent {
   type: LiveEventType;
@@ -92,6 +92,7 @@ export function ownerEventFor(method: string, url: string | undefined): LiveEven
   if (url.startsWith('/api/tasks') || url.startsWith('/api/recurring')) return 'tasks';
   if (url.startsWith('/api/reminders')) return 'reminders';
   if (url.startsWith('/api/attachments')) return 'photos';
+  if (url.startsWith('/api/links')) return 'links';
   return null;
 }
 

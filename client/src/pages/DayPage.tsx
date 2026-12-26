@@ -19,7 +19,7 @@ import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
 import { PhotoGallery, type GalleryControl } from '../components/PhotoGallery';
 import { VoiceRecorder } from '../components/VoiceRecorder';
 import { SketchEditor, type SketchMeta } from '../sketch/SketchEditor';
-import { History, ImagePlus, LayoutTemplate, Mic, PencilLine, X } from 'lucide-react';
+import { BookmarkCheck, History, ImagePlus, LayoutTemplate, Mic, PencilLine, X } from 'lucide-react';
 import { Popover } from '../components/Popover';
 import { isoWeekday, templateForDate, weekdaysLabel, type PageTemplate } from '../lib/templates';
 import { PageHistory } from '../components/PageHistory';
@@ -31,6 +31,7 @@ import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 import type { DailyContext, PageMemory, Task } from '../lib/types';
 import { useCachedApi } from '../lib/cache';
+import { prettyUrl, type LinkList, type SavedLink } from '../lib/links';
 import { addDays, dayOfYear, isoWeek, monthName, parseISODate, todayISO, weekdayName } from '../lib/dates';
 
 function useMedia(query: string): boolean {
@@ -275,6 +276,9 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   // Contesto del giorno e memoria: cache locale subito, poi rete (offline resta l'ultima copia).
   const { data: ctx, refresh: refreshCtx } = useCachedApi<DailyContext>(`/api/daily-context/${date}`);
   const { data: memory, refresh: refreshMemory } = useCachedApi<PageMemory>(`/api/pages/${date}/memory`);
+  // Link salvati in Da leggere in questo giorno.
+  const { data: dayLinks, refresh: refreshLinks } = useCachedApi<LinkList>(`/api/links?date=${date}`);
+  useLiveEvents((ev) => ev.type === 'links' || ev.type === 'resync', () => void refreshLinks().catch(() => {}), 1500);
 
   // Calendari e meteo: al ritorno sulla scheda (al massimo una volta al minuto) e col tasto sync,
   // che chiede anche al server di riscaricare subito i calendari .ics.
@@ -408,6 +412,12 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
                 <div className="h-4 w-1/2 rounded bg-rule/70 animate-pulse" />
               )}
             </LeftSection>
+
+            {dayLinks && dayLinks.links.length > 0 && (
+              <LeftSection storageKey="day-links" title="Salvati da leggere" count={dayLinks.links.filter((l) => !l.readAt).length}>
+                <DayLinks links={dayLinks.links} />
+              </LeftSection>
+            )}
 
             {memory && <OnThisDay items={memory.onThisDay} year={year} />}
 
@@ -564,6 +574,26 @@ function LeftSection({ storageKey, title, count, children }: { storageKey: strin
       </h3>
       <div className={collapsed ? 'hidden spread:block' : ''}>{children}</div>
     </section>
+  );
+}
+
+/** Link salvati in Da leggere nel giorno: si aprono nel browser. */
+function DayLinks({ links }: { links: SavedLink[] }) {
+  return (
+    <ul className="space-y-1.5 text-sm">
+      {links.map((l) => (
+        <li key={l.id} className="flex items-start gap-2">
+          <BookmarkCheck size={14} className={`mt-[3px] shrink-0 ${l.readAt ? 'text-ink-soft' : 'text-accent'}`} aria-label={l.readAt ? 'letto' : 'da leggere'} />
+          <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 group">
+            <span className={`block break-words line-clamp-2 group-hover:text-accent ${l.readAt ? 'text-ink-soft' : 'text-ink'}`}>{l.title || prettyUrl(l.url)}</span>
+            {l.siteName && <span className="block text-[11px] text-ink-soft truncate">{l.siteName}</span>}
+          </a>
+        </li>
+      ))}
+      <li>
+        <Link to="/links" className="text-xs text-accent hover:underline">Tutti i da leggere</Link>
+      </li>
+    </ul>
   );
 }
 
