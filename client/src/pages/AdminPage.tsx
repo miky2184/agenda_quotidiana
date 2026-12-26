@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate } from 'react-router';
-import { AlertTriangle, CheckCircle2, CircleSlash, Database, HardDrive, RefreshCw, Wrench } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleSlash, Database, HardDrive, RefreshCw, Users, Wrench } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { PageShell } from '../components/PageShell';
 import { api, ApiError } from '../lib/api';
@@ -330,6 +330,108 @@ function Maintenance({ s, onDone }: { s: Status; onDone: () => void }) {
 // --- Pagina ----------------------------------------------------------------------
 
 /** Dashboard di amministrazione: stato del sistema, backup, manutenzione. Solo per l'admin. */
+interface FamilyUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: 'admin' | 'user';
+  mustChangePassword: boolean;
+  createdAt: string;
+  sessions: number;
+  lastSeenAt: string | null;
+}
+
+const fmtSeen = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Familiari: dispositivi collegati, reset della password (provvisoria, mostrata una volta) e
+ * disconnessione di tutti i dispositivi (telefono perso).
+ */
+function FamilyCard({ me }: { me: string }) {
+  const [list, setList] = useState<FamilyUser[] | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; action: 'reset' | 'logout' } | null>(null);
+  const [temp, setTemp] = useState<{ name: string; username: string; password: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = () => api<{ users: FamilyUser[] }>('/api/admin/users').then((r) => setList(r.users)).catch(() => setList([]));
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const run = async (u: FamilyUser, action: 'reset' | 'logout') => {
+    setConfirm(null);
+    setMsg(null);
+    try {
+      if (action === 'reset') {
+        const r = await api<{ username: string; temporaryPassword: string }>(`/api/admin/users/${u.id}/reset-password`, { method: 'POST' });
+        setTemp({ name: u.displayName, username: r.username, password: r.temporaryPassword });
+      } else {
+        const r = await api<{ ended: number }>(`/api/admin/users/${u.id}/sessions`, { method: 'DELETE' });
+        setMsg({ ok: true, text: r.ended ? `${u.displayName}: ${r.ended === 1 ? 'un dispositivo scollegato' : `${r.ended} dispositivi scollegati`}.` : `${u.displayName} non aveva altri dispositivi collegati.` });
+      }
+      await load();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Serve la connessione.' });
+    }
+  };
+
+  return (
+    <Card title="Familiari" icon={<Users size={18} aria-hidden />}>
+      {temp && (
+        <div className="mb-3 rounded-lg border border-accent/40 bg-accent/5 p-3 text-sm space-y-1.5">
+          <p>
+            Password provvisoria di <strong>{temp.name}</strong> (utente <span className="font-mono">{temp.username}</span>):
+          </p>
+          <p className="font-mono text-lg tracking-wider select-all">{temp.password}</p>
+          <p className="text-xs text-ink-soft">Si vede solo ora: dettala o mandala a {temp.name}. Al primo accesso dovrà sceglierne una sua; i suoi dispositivi sono stati scollegati.</p>
+          <button className="btn-ghost text-xs" onClick={() => setTemp(null)}>Fatto</button>
+        </div>
+      )}
+      {!list ? (
+        <div className="h-4 w-1/2 rounded bg-rule/70 animate-pulse" />
+      ) : (
+        <ul className="divide-y divide-rule">
+          {list.map((u) => (
+            <li key={u.id} className="py-2.5 text-sm">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="flex-1 min-w-[10rem]">
+                  <span className="text-ink">{u.displayName}</span>
+                  <span className="ml-1.5 text-[11px] text-ink-soft font-mono">{u.username}</span>
+                  {u.role === 'admin' && <span className="ml-1.5 text-[11px] text-accent font-semibold">amministratore</span>}
+                  <span className="block text-[11px] text-ink-soft">
+                    {u.sessions ? `${u.sessions} ${u.sessions === 1 ? 'dispositivo' : 'dispositivi'}` : 'nessun dispositivo collegato'}
+                    {u.lastSeenAt ? ` · ultimo accesso ${fmtSeen.format(new Date(u.lastSeenAt))}` : ''}
+                    {u.mustChangePassword ? ' · password provvisoria da cambiare' : ''}
+                  </span>
+                </span>
+                {confirm?.id === u.id ? (
+                  <span className="flex items-center gap-1">
+                    <button className="btn-ghost text-xs text-danger" onClick={() => void run(u, confirm.action)}>
+                      {confirm.action === 'reset' ? 'Sì, nuova password provvisoria' : u.id === me ? 'Sì, scollega gli altri' : 'Sì, scollega tutti'}
+                    </button>
+                    <button className="btn-ghost text-xs" onClick={() => setConfirm(null)}>No</button>
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1">
+                    {u.id !== me && (
+                      <button className="btn-ghost text-xs" onClick={() => setConfirm({ id: u.id, action: 'reset' })}>Reimposta password</button>
+                    )}
+                    {(u.id === me ? u.sessions > 1 : u.sessions > 0) && (
+                      <button className="btn-ghost text-xs text-danger" onClick={() => setConfirm({ id: u.id, action: 'logout' })}>
+                        {u.id === me ? 'Scollega gli altri' : 'Scollega dispositivi'}
+                      </button>
+                    )}
+                  </span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-accent' : 'text-danger'}`}>{msg.text}</p>}
+    </Card>
+  );
+}
+
 export function AdminPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -375,6 +477,7 @@ export function AdminPage() {
           <Overview s={s} b={backups.data} />
           <div className="grid gap-4 lg:grid-cols-2 items-start">
             <BackupCard b={backups.data} />
+            <FamilyCard me={user!.id} />
 
             <Card title="Spazio" icon={<HardDrive size={18} aria-hidden />}>
               <Rows

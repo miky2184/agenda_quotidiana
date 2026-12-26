@@ -96,7 +96,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           return created!;
         });
 
-        await createSession(reply, user.id, req.headers['user-agent']);
+        await createSession(reply, user.id, req.headers['user-agent'], req.ip);
         req.log.info({ userId: user.id, role: user.role }, 'nuovo utente registrato');
         return reply.code(201).send({ user });
       } catch (err) {
@@ -129,9 +129,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const ok = await verifyPassword(password, user?.passwordHash ?? (await getDummyHash()));
       if (!user || !ok) return reply.code(401).send({ error: 'Credenziali non valide' });
 
-      await createSession(reply, user.id, req.headers['user-agent']);
+      await createSession(reply, user.id, req.headers['user-agent'], req.ip);
       return {
-        user: { id: user.id, username: user.username, displayName: user.displayName, role: user.role },
+        user: { id: user.id, username: user.username, displayName: user.displayName, role: user.role, mustChangePassword: user.mustChangePassword },
       };
     },
   );

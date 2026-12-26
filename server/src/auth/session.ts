@@ -14,17 +14,24 @@ export interface SessionUser {
   username: string;
   displayName: string;
   role: 'admin' | 'user';
+  mustChangePassword: boolean;
+  /** Sessione della richiesta (id pubblico): "questo dispositivo" nell'elenco delle sessioni. */
+  sessionId: string;
 }
+
+/** Ogni quanto aggiornare "ultimo accesso" (non a ogni richiesta). */
+const SEEN_EVERY_MS = 5 * 60_000;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-export async function createSession(reply: FastifyReply, userId: string, userAgent = ''): Promise<void> {
+export async function createSession(reply: FastifyReply, userId: string, userAgent = '', ip = ''): Promise<void> {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_MS);
   await db.insert(userSessions).values({
     tokenHash: sha256(token),
     userId,
     userAgent: userAgent.slice(0, 300),
+    ip: ip.slice(0, 64),
     expiresAt,
   });
   reply.setCookie(SESSION_COOKIE, token, {
@@ -48,13 +55,33 @@ export async function destroySession(req: FastifyRequest, reply: FastifyReply): 
 export async function resolveSession(req: FastifyRequest): Promise<SessionUser | null> {
   const token = req.cookies[SESSION_COOKIE];
   if (!token) return null;
+  const hash = sha256(token);
   const rows = await db
-    .select({ id: users.id, username: users.username, displayName: users.displayName, role: users.role })
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: users.displayName,
+      role: users.role,
+      mustChangePassword: users.mustChangePassword,
+      sessionId: userSessions.id,
+      lastSeenAt: userSessions.lastSeenAt,
+    })
     .from(userSessions)
     .innerJoin(users, eq(users.id, userSessions.userId))
-    .where(and(eq(userSessions.tokenHash, sha256(token)), gt(userSessions.expiresAt, new Date())))
+    .where(and(eq(userSessions.tokenHash, hash), gt(userSessions.expiresAt, new Date())))
     .limit(1);
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  const { lastSeenAt, ...user } = row;
+  if (Date.now() - lastSeenAt.getTime() > SEEN_EVERY_MS) {
+    // Ultimo accesso e indirizzo per l'elenco dei dispositivi: senza attendere, un errore non blocca la richiesta.
+    void db
+      .update(userSessions)
+      .set({ lastSeenAt: new Date(), ip: (req.ip ?? '').slice(0, 64) })
+      .where(eq(userSessions.tokenHash, hash))
+      .catch(() => {});
+  }
+  return user;
 }
 
 /** Hash del token della richiesta (identifica la sessione senza conservare il token). */

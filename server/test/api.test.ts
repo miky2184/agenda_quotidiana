@@ -881,6 +881,70 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await dayOf(anna, soon.date)).some((e) => e.eventId === alerted.id)).toBe(false);
   });
 
+  it('sicurezza dell’account: dispositivi collegati, cambio e reset della password', async () => {
+    // Un familiare nuovo, collegato da due dispositivi (indirizzi diversi: il login ha un limite per indirizzo).
+    const invite = (await call(admin, 'POST', '/api/invites', { expiresInDays: 1 })).json().invite.token as string;
+    await app.inject({ method: 'POST', url: '/api/auth/register', payload: { username: 'lucia', displayName: 'Lucia', password: 'password-lucia', inviteCode: invite } });
+    const login = (password: string, ip: string, ua: string) =>
+      app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'lucia', password }, remoteAddress: ip, headers: { 'user-agent': ua } });
+    const phone = cookieOf(await login('password-lucia', '10.9.0.1', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Safari/604.1'));
+    const laptop = cookieOf(await login('password-lucia', '10.9.0.2', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0 Safari/537.36'));
+
+    // Elenco dei dispositivi: "questo" segnato, solo i propri.
+    type S = { id: string; userAgent: string; current: boolean };
+    const sessionsOf = async (cookie: string) => (await call(cookie, 'GET', '/api/account/sessions')).json().sessions as S[];
+    const mine = await sessionsOf(phone);
+    expect(mine.filter((x) => x.current)).toHaveLength(1);
+    expect(mine.find((x) => x.current)!.userAgent).toContain('iPhone');
+    expect(mine.length).toBeGreaterThanOrEqual(2);
+    expect((await sessionsOf(anna)).some((x) => x.userAgent.includes('iPhone OS 18_2'))).toBe(false);
+    // Disconnessione a distanza del portatile (non di un dispositivo altrui, non di questo).
+    const laptopId = mine.find((x) => x.userAgent.includes('Macintosh'))!.id;
+    expect((await call(anna, 'DELETE', `/api/account/sessions/${laptopId}`)).statusCode).toBe(404);
+    expect((await call(phone, 'DELETE', `/api/account/sessions/${mine.find((x) => x.current)!.id}`)).statusCode).toBe(409);
+    expect((await call(phone, 'DELETE', `/api/account/sessions/${laptopId}`)).statusCode).toBe(200);
+    expect((await call(laptop, 'GET', '/api/auth/me')).statusCode).toBe(401);
+
+    // Cambio password: serve quella attuale; gli altri dispositivi escono, questo resta.
+    expect((await call(phone, 'POST', '/api/account/password', { current: 'sbagliata', next: 'nuova-password-1' })).statusCode).toBe(400);
+    expect((await call(phone, 'POST', '/api/account/password', { current: 'password-lucia', next: 'corta' })).statusCode).toBe(400);
+    expect((await call(phone, 'POST', '/api/account/password', { current: 'password-lucia', next: 'password-lucia' })).statusCode).toBe(400);
+    const tablet = cookieOf(await login('password-lucia', '10.9.0.3', 'Mozilla/5.0 (iPad)'));
+    const changed = await call(phone, 'POST', '/api/account/password', { current: 'password-lucia', next: 'nuova-password-1' });
+    expect(changed.json()).toMatchObject({ ok: true, ended: 2 }); // il tablet e la sessione aperta dalla registrazione
+    expect((await call(tablet, 'GET', '/api/auth/me')).statusCode).toBe(401);
+    expect((await call(phone, 'GET', '/api/auth/me')).statusCode).toBe(200);
+
+    // Amministratore: elenco dei familiari, reset con password provvisoria (tutti i dispositivi escono).
+    const list = (await call(admin, 'GET', '/api/admin/users')).json().users as { id: string; username: string; sessions: number }[];
+    const lucia = list.find((u) => u.username === 'lucia')!;
+    expect(lucia.sessions).toBe(1);
+    expect((await call(anna, 'GET', '/api/admin/users')).statusCode).toBe(403);
+    expect((await call(anna, 'POST', `/api/admin/users/${lucia.id}/reset-password`)).statusCode).toBe(403);
+    const me = (await call(admin, 'GET', '/api/auth/me')).json().user as { id: string };
+    expect((await call(admin, 'POST', `/api/admin/users/${me.id}/reset-password`)).statusCode).toBe(409);
+    const reset = (await call(admin, 'POST', `/api/admin/users/${lucia.id}/reset-password`)).json();
+    expect(reset.temporaryPassword).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+    expect(reset.ended).toBe(1);
+    expect((await call(phone, 'GET', '/api/auth/me')).statusCode).toBe(401);
+
+    // Con la provvisoria si entra, ma si può solo cambiarla.
+    const temp = await login(reset.temporaryPassword, '10.9.0.4', 'Mozilla/5.0 (iPhone)');
+    expect(temp.json().user.mustChangePassword).toBe(true);
+    const tc = cookieOf(temp);
+    expect((await call(tc, 'GET', '/api/auth/me')).json().user.mustChangePassword).toBe(true);
+    const blocked = await call(tc, 'GET', `/api/pages/${DATE}`);
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json().code).toBe('password_change_required');
+    expect((await call(tc, 'POST', '/api/account/password', { current: reset.temporaryPassword, next: 'password-scelta-da-me' })).statusCode).toBe(200);
+    expect((await call(tc, 'GET', `/api/pages/${DATE}`)).statusCode).toBe(200);
+    expect((await call(tc, 'GET', '/api/auth/me')).json().user.mustChangePassword).toBe(false);
+
+    // Scollega tutti i dispositivi di un familiare.
+    expect((await call(admin, 'DELETE', `/api/admin/users/${lucia.id}/sessions`)).json()).toEqual({ ended: 1 });
+    expect((await call(tc, 'GET', '/api/auth/me')).statusCode).toBe(401);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);
