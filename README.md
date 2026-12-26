@@ -6,7 +6,7 @@ Il documento di riferimento è il PRD; lo sviluppo procede per fasi.
 **Stato: tutte le fasi del PRD completate (1–9), più le liste condivise.**
 - Fase 1: scheletro del monorepo, database, autenticazione multi-utente su invito, deploy Docker/Nginx.
 - Fase 2: temi `classic` / `minimal` / `dark` e fogli `lined` / `dotted` / `plain` sincronizzati su DB; doppia pagina (iPad landscape, desktop) e colonna singola (iPhone, iPad portrait) con swipe e mini-toolbar sopra la tastiera; editor Tiptap con `blockId`, `/ora`, `#tag` e `@menzioni` case-insensitive con autocomplete; autosave (bozza locale immediata + debounce 500 ms) con pallino di stato.
-- Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
+- Fase 3: `#todo` (case-insensitive) estratti dagli appunti in "Da fare oggi" con badge cliccabile sincronizzato in entrambe le direzioni; attività manuali; rollover dai giorni precedenti con banner "Importa"; scadenze ("entro venerdì") e attività ricorrenti; rimando rapido (domani / lunedì / data); vista `/todos`; calendari Google `.ics` sincronizzati ogni 15 minuti (ricorrenze, eccezioni, eventi di tutto il giorno); meteo automatico Open-Meteo per la località scelta; Libreria `/library` con copertine annuali, statistiche e indice mensile.
 - Fase 4: Dossier `/dossier` con l'indice di tutti i `#tag` e le `@persone` e il fascicolo cronologico dei soli paragrafi pertinenti, su tutti gli anni (con stampa); collegamenti `[[YYYY-MM-DD]]` con autocomplete digitando `[[` e footer *Citata il…* sulla data citata; box *In questo giorno* con gli appunti dello stesso giorno degli anni passati. Toccando un chip nell'editor appare una pillola per aprire il Dossier o la data; con Cmd/Ctrl+click si apre subito.
 - Fase 5: PWA installabile (`vite-plugin-pwa`, guscio dell'app in precache, aggiornamento su conferma); offline-first con Dexie (`agenda_db_<user_id>`): pagine, coda di sincronizzazione e ultime letture sul dispositivo, cancellate al logout; ricerca `Cmd/Ctrl+K` su tutti gli anni con FTS italiano + `pg_trgm` (prefissi, refusi, filtri `#tag`/`@persona`) su appunti e attività; route secondarie caricate su richiesta.
 - Fase 6: promemoria senza sintassi dalla campanella (toolbar, tastiera iPhone, attività): scorciatoie, data e ora, ripetizione giornaliera/settimanale/mensile con fine *per N volte* o *fino al giorno*; badge cliccabile `🔔 28 dic · 12:00` / `🔔 Ogni giorno 08:00 (2/7)`; scheda *Promemoria attivi* in `/todos`; Web Push VAPID multi-dispositivo con cron ogni minuto; canale di riserva Telegram / email.
@@ -46,8 +46,8 @@ Comandi utili: `npm run build`, `npm run typecheck`, `npm test`, `npm run db:mig
 
 `npm test` lancia i test di server e client (Vitest):
 
-- **unitari**, sempre: unione delle versioni tra dispositivi, tag, ricorrenze dei promemoria, protezione SSRF, testo per l'AI, Markdown e ZIP dell'esportazione;
-- **API**, solo se `TEST_DATABASE_URL` punta a un database di prova: l'app viene costruita come in produzione e si provano registrazione e inviti, salvataggio con conflitto (409), separazione tra familiari, foto, esportazione, promemoria e logout. **Il database viene svuotato**: il nome deve contenere `test`.
+- **unitari**, sempre: unione delle versioni tra dispositivi, tag, ricorrenze dei promemoria e delle attività, scadenze "entro …", protezione SSRF, testo per l'AI, Markdown e ZIP dell'esportazione;
+- **API**, solo se `TEST_DATABASE_URL` punta a un database di prova: l'app viene costruita come in produzione e si provano registrazione e inviti, salvataggio con conflitto (409), separazione tra familiari, foto, esportazione, promemoria, scadenze, attività ricorrenti e logout. **Il database viene svuotato**: il nome deve contenere `test`.
 
 ```bash
 createdb agenda_test
@@ -84,11 +84,14 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET/PUT | `/api/pages/:date` | appunti del giorno (il server estrae testo, `#tag`, `@menzioni` e sincronizza le attività e i collegamenti `[[data]]`; con `baseUpdatedAt` risponde 409 e la versione attuale se un altro dispositivo ha salvato nel frattempo) |
 | GET | `/api/pages?from=&to=` | giorni con appunti (pallini del calendario) |
 | GET | `/api/tags?kind=tag\|mention&q=` | autocomplete per frequenza |
-| GET/POST | `/api/tasks?date=` · `/api/tasks` | attività del giorno / nuova attività manuale |
-| PATCH/DELETE | `/api/tasks/:id` | completamento; titolo ed eliminazione solo per le manuali (409 per le `#todo`) |
+| GET/POST | `/api/tasks?date=` · `/api/tasks` | attività del giorno (crea le copie delle ricorrenti) / nuova attività manuale (`dueDate` facoltativa) |
+| PATCH/DELETE | `/api/tasks/:id` | completamento; titolo, scadenza ed eliminazione solo per le manuali (409 per le `#todo`); eliminare la copia di una ricorrente salta quel giorno |
 | POST | `/api/tasks/:id/move` | rimando: `{ to }`, l'originale resta con "→ data" |
-| GET | `/api/tasks/open` | tutte le attività aperte (vista `/todos`) |
-| GET/POST | `/api/tasks/carryover` | attività rimaste aperte nei giorni precedenti / importale |
+| GET | `/api/tasks/open` | tutte le attività aperte (vista `/todos`); delle ricorrenti solo la copia di oggi |
+| GET | `/api/tasks/due?date=` | attività di altri giorni che scadono in quella data (se è oggi, anche quelle già scadute) |
+| GET/POST | `/api/tasks/carryover` | attività rimaste aperte nei giorni precedenti / importale (le ricorrenti escluse) |
+| GET/POST | `/api/recurring` | attività ricorrenti / nuova regola (`{title, frequency: daily\|weekly\|monthly, weekdays, monthDay, startDate, endDate}`) |
+| PATCH/DELETE | `/api/recurring/:id` | modifica (vale da oggi in poi) / eliminazione (le copie spuntate restano) |
 | GET/POST | `/api/calendar/feeds` | calendari `.ics` (l'aggiunta sincronizza subito e rifiuta URL non validi) |
 | PATCH/DELETE | `/api/calendar/feeds/:id` | nome e colore / rimozione |
 | POST | `/api/calendar/feeds/:id/sync` | sincronizzazione manuale |
@@ -161,6 +164,15 @@ Strutture di partenza per gli appunti, personali per ogni familiare: un diario s
 - **Segnaposto**: `{data}`, `{giorno}`, `{mese}`, `{anno}` e `{settimana}` diventano i dati del giorno della pagina (es. "Riunione del {data}" → "Riunione del lunedì 4 gennaio 2027"). Righe con #tag, @persone e #todo funzionano come se fossero scritte a mano.
 - Gli schizzi non entrano nei modelli (appartengono a un giorno preciso); ogni inserimento crea righe nuove, quindi attività e promemoria restano separati tra un giorno e l'altro. I modelli sono anche nell'esportazione ZIP (`dati/modelli.json`).
 - La migrazione `0009` crea la tabella `page_templates`: parte da sola all'avvio.
+
+## Scadenze e attività ricorrenti
+
+- **Scadenza**: in una riga `#todo` basta scrivere *entro …*: "pagare il bollo entro il 31/12 #todo", "entro venerdì", "entro domani", "entro fine mese", "entro 10 gennaio". La data si calcola dal giorno della pagina (una data senza anno già passata va all'anno dopo) e la frase sparisce dal titolo dell'attività. Per le attività manuali la scadenza si sceglie dal menu *⋯ → Scadenza*. Rimandata, l'attività si porta dietro la scadenza.
+- Dove si vede: sotto ogni attività ("scade domani", "scaduta il 3 gen" in rosso); nella pagina del giorno, sotto le attività, quelle di altri giorni che scadono lì (oggi anche le scadute); in *To-Do* le attività con scadenza stanno in cima, dalla più urgente.
+- **Ricorrenti**: ogni giorno, certi giorni della settimana (es. i feriali) o un giorno del mese (nei mesi più corti l'ultimo giorno). Si creano con l'icona *Ripeti* accanto ad "Aggiungi un'attività" nella pagina del giorno, o nella scheda *To-Do → Ricorrenti*, dove si modificano e si eliminano.
+- La copia di un giorno nasce quando quel giorno viene mostrato (pagina, settimana, mese, To-Do di oggi): niente arretrati per i giorni mai aperti. Se un giorno non la spunti si chiude da sola: resta nel suo giorno ma non finisce tra le attività aperte né nel banner "Importa". Eliminare la copia di un giorno salta solo quel giorno.
+- Modificare una regola cambia le copie da oggi in poi non ancora toccate; eliminarla toglie le copie aperte e lascia quelle spuntate come storia. Scadenze e regole sono anche nell'esportazione ZIP (`dati/attivita.json`, `dati/ricorrenti.json`).
+- La migrazione `0010` crea la tabella `recurring_tasks` e aggiunge scadenza e regola di provenienza alle attività: parte da sola all'avvio.
 
 ## Aggiornamenti in tempo reale
 

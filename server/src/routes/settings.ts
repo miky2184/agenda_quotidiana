@@ -94,7 +94,7 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
         .where(eq(dailyPages.userId, userId));
       await db.transaction(async (tx) => {
         for (const p of pages) {
-          if (p.doc && Object.keys(p.doc as object).length) await syncTodoTasks(tx, userId, p.date, extractTodoBlocks(p.doc as never, tags));
+          if (p.doc && Object.keys(p.doc as object).length) await syncTodoTasks(tx, userId, p.date, extractTodoBlocks(p.doc as never, tags, p.date));
         }
       });
     }

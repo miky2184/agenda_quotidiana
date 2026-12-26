@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizz
 import { db } from '../db/client.js';
 import { dailyTasks } from '../db/schema.js';
 import type { TodoBlock } from '../lib/todo.js';
+import { ensureRecurring } from './recurringTasks.js';
 
 type Tx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -14,6 +15,8 @@ export const taskColumns = {
   sourceBlockId: dailyTasks.sourceBlockId,
   rolledOverFrom: dailyTasks.rolledOverFrom,
   rolledOverTo: dailyTasks.rolledOverTo,
+  dueDate: dailyTasks.dueDate,
+  recurringId: dailyTasks.recurringId,
 };
 
 /** Posizione di partenza delle attività manuali (dopo quelle estratte dagli appunti). */
@@ -28,10 +31,11 @@ export async function syncTodoTasks(tx: Tx, userId: string, date: string, blocks
   for (const b of blocks) {
     await tx
       .insert(dailyTasks)
-      .values({ userId, pageDate: date, title: b.title, position: b.position, sourceBlockId: b.blockId })
+      .values({ userId, pageDate: date, title: b.title, position: b.position, sourceBlockId: b.blockId, dueDate: b.dueDate ?? null })
       .onConflictDoUpdate({
         target: [dailyTasks.userId, dailyTasks.pageDate, dailyTasks.sourceBlockId],
-        set: { title: b.title, position: b.position, updatedAt: sql`now()` },
+        // La scadenza di una #todo viene dalla frase: toglierla dalla frase la toglie anche qui.
+        set: { title: b.title, position: b.position, ...(b.dueDate !== undefined && { dueDate: b.dueDate }), updatedAt: sql`now()` },
       });
   }
   const keep = blocks.map((b) => b.blockId);
@@ -50,6 +54,7 @@ export async function syncTodoTasks(tx: Tx, userId: string, date: string, blocks
 }
 
 export async function tasksForDate(userId: string, date: string, tx: Tx = db) {
+  await ensureRecurring(tx, userId, date, date);
   return tx
     .select(taskColumns)
     .from(dailyTasks)
@@ -84,7 +89,7 @@ export async function moveTasks(userId: string, ids: string[], to: string) {
     let pos = Math.max(maxRow?.max ?? 0, MANUAL_POSITION_BASE - 1);
     const created = await tx
       .insert(dailyTasks)
-      .values(movable.map((t) => ({ userId, pageDate: to, title: t.title, position: ++pos, rolledOverFrom: t.pageDate })))
+      .values(movable.map((t) => ({ userId, pageDate: to, title: t.title, position: ++pos, rolledOverFrom: t.pageDate, dueDate: t.dueDate })))
       .returning(taskColumns);
     await tx
       .update(dailyTasks)

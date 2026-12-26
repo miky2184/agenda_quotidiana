@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useCachedApi } from '../lib/cache';
-import { Link } from 'react-router';
-import { ArrowDownToLine, BellRing, Pause, Pencil, Trash2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { ArrowDownToLine, BellRing, Pause, Pencil, Repeat, Trash2 } from 'lucide-react';
 import { ReminderPanel } from '../components/ReminderPanel';
 import { reminderLabel, remindersApi, type Reminder } from '../lib/reminders';
 import { PageShell } from '../components/PageShell';
@@ -11,17 +11,23 @@ import type { Task } from '../lib/types';
 import { parseISODate, todayISO, weekdayName } from '../lib/dates';
 import { firstTag, useTagPrefs } from '../lib/tagPrefs';
 import { useLiveEvents } from '../lib/live';
+import { dueLabel, dueToneClass } from '../lib/due';
+import { RecurringRules } from '../components/RecurringRules';
 
-type Tab = 'open' | 'reminders';
+type Tab = 'open' | 'recurring' | 'reminders';
+const TABS: Tab[] = ['open', 'recurring', 'reminders'];
 
 /** To-Do & Promemoria: tutte le attività aperte su tutta la storia. */
 export function TodosPage() {
-  const [tab, setTab] = useState<Tab>('open');
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.find((t) => t === params.get('tab')) ?? 'open';
+  const setTab = (t: Tab) => setParams(t === 'open' ? {} : { tab: t }, { replace: true });
   return (
     <PageShell title="To-Do & Promemoria">
       <div role="tablist" className="flex gap-1 mb-4 border-b border-rule">
         {([
-          ['open', 'Tutte le attività aperte'],
+          ['open', 'Attività aperte'],
+          ['recurring', 'Ricorrenti'],
           ['reminders', 'Promemoria attivi'],
         ] as const).map(([id, label]) => (
           <button
@@ -35,7 +41,7 @@ export function TodosPage() {
           </button>
         ))}
       </div>
-      {tab === 'open' ? <OpenTasks /> : <ActiveReminders />}
+      {tab === 'open' ? <OpenTasks /> : tab === 'recurring' ? <RecurringRules /> : <ActiveReminders />}
     </PageShell>
   );
 }
@@ -83,12 +89,47 @@ function OpenTasks() {
     );
   }
 
+  // Quelle con scadenza stanno in cima, dalla più urgente; le altre per giorno.
+  const withDue = tasks.filter((t) => t.dueDate).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || byDate(a, b));
   const groups = new Map<string, Task[]>();
-  for (const t of tasks) groups.set(t.pageDate, [...(groups.get(t.pageDate) ?? []), t]);
+  for (const t of tasks) if (!t.dueDate) groups.set(t.pageDate, [...(groups.get(t.pageDate) ?? []), t]);
+
+  const row = (t: Task, showDay: boolean) => {
+    const due = t.dueDate ? dueLabel(t.dueDate, today) : null;
+    return (
+      <li key={t.id} className="flex items-start gap-2.5 group">
+        <input type="checkbox" className="task-check mt-[3px]" checked={false} onChange={() => complete(t)} aria-label={`Completa: ${t.title}`} />
+        <div className="flex-1 min-w-0">
+          <span className="text-sm text-ink break-words">
+            {t.title}
+            {t.sourceBlockId && <span className="ml-1.5 tag-chip text-[11px]">{firstTag(todoTags, 'todo')}</span>}
+            {t.recurringId && <Repeat size={12} className="inline ml-1.5 -mt-0.5 text-ink-soft" aria-label="ricorrente" />}
+          </span>
+          {(due || showDay) && (
+            <span className="flex flex-wrap gap-x-2 text-[11px] text-ink-soft">
+              {due && <span className={dueToneClass[due.tone]}>{due.text}</span>}
+              {showDay && <Link to={`/day/${t.pageDate}`} className="hover:text-accent">dal {shortDate(t.pageDate)}</Link>}
+            </span>
+          )}
+        </div>
+        {t.pageDate < today && (
+          <button className="btn-ghost !p-1 text-ink-soft" title="Sposta a oggi" aria-label={`Sposta a oggi: ${t.title}`} onClick={() => bringToToday(t)}>
+            <ArrowDownToLine size={15} />
+          </button>
+        )}
+      </li>
+    );
+  };
 
   return (
     <div className="space-y-3">
       {error && <p className="text-danger text-sm" role="alert">{error}</p>}
+      {withDue.length > 0 && (
+        <section className="sheet px-5 py-4">
+          <h2 className="font-display text-lg text-ink mb-2">Con scadenza</h2>
+          <ul className="space-y-1.5">{withDue.map((t) => row(t, true))}</ul>
+        </section>
+      )}
       {[...groups].map(([date, list]) => {
         const d = parseISODate(date)!;
         const past = date < today;
@@ -99,22 +140,7 @@ function OpenTasks() {
               <span className="text-xs text-ink-soft capitalize">{date === today ? 'oggi' : weekdayName(d)}</span>
               {past && <span className="ml-auto text-[10px] uppercase tracking-wider text-danger/80">in ritardo</span>}
             </Link>
-            <ul className="space-y-1">
-              {list.map((t) => (
-                <li key={t.id} className="flex items-start gap-2.5 group">
-                  <input type="checkbox" className="task-check mt-[3px]" checked={false} onChange={() => complete(t)} aria-label={`Completa: ${t.title}`} />
-                  <span className="flex-1 text-sm text-ink break-words">
-                    {t.title}
-                    {t.sourceBlockId && <span className="ml-1.5 tag-chip text-[11px]">{firstTag(todoTags, 'todo')}</span>}
-                  </span>
-                  {date < today && (
-                    <button className="btn-ghost !p-1 text-ink-soft" title="Sposta a oggi" aria-label={`Sposta a oggi: ${t.title}`} onClick={() => bringToToday(t)}>
-                      <ArrowDownToLine size={15} />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <ul className="space-y-1">{list.map((t) => row(t, false))}</ul>
           </section>
         );
       })}
