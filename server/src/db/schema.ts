@@ -185,6 +185,8 @@ export const savedLinks = pgTable(
     imageUrl: text('image_url'),
     siteName: text('site_name').notNull().default(''),
     note: text('note').notNull().default(''),
+    /** #tag scritti nella nota: Dossier e liste collegate. */
+    tags: text('tags').array().notNull().default(sql`'{}'`),
     source: text('source', { enum: ['app', 'share'] }).notNull().default('app'),
     savedOn: date('saved_on').notNull(),
     savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
@@ -375,6 +377,9 @@ export const listItems = pgTable(
     sourceDate: date('source_date'),
     sourceBlockId: text('source_block_id'),
     sourceText: text('source_text'),
+    /** Voce che viene da un link salvato (Da leggere) con il #tag della lista. */
+    url: text('url'),
+    sourceLinkId: uuid('source_link_id').references(() => savedLinks.id, { onDelete: 'set null' }),
     removed: boolean('removed').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

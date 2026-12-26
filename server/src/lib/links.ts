@@ -3,7 +3,12 @@
  * (titolo, descrizione, immagine, sito). Funzioni pure, senza rete.
  */
 
+import { extractMatches, TAG_RE } from './extract.js';
+
 export const MAX_URL_LENGTH = 2048;
+
+/** #tag scritti nella nota di un link (come negli appunti: minuscoli, senza doppioni). */
+export const noteTags = (note: string): string[] => extractMatches(note, TAG_RE);
 
 /** Parametri che servono solo a tracciare chi condivide: tolti, così lo stesso articolo resta un link solo. */
 const TRACKING = /^(utm_[a-z_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|mc_cid|mc_eid|igshid|igsh|yclid|_hsenc|_hsmi|mkt_tok|ref_src|ref_url)$/i;
@@ -103,3 +108,12 @@ export function htmlCharset(head: string): string | null {
 
 /** Nome del sito di ripiego: il dominio senza "www.". */
 export const hostLabel = (url: string) => new URL(url).hostname.replace(/^www\./, '');
+
+/** Testo senza il #tag indicato (qualsiasi maiuscola), spazi ricompattati. */
+export function withoutTag(text: string, tag: string): string {
+  const esc = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text
+    .replace(new RegExp(`(^|[\\s([{"'«“])#${esc}(?![\\p{L}\\p{N}_-])`, 'giu'), '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}

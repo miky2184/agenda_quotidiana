@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
-import { dailyPages, pageLinks } from '../db/schema.js';
+import { dailyPages, pageLinks, savedLinks } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
 import { isNoPrint } from '../lib/noprint.js';
@@ -31,8 +31,24 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
         WHERE user_id = ${userId}
         GROUP BY value
         ORDER BY pages DESC, name ASC`);
-    const [tags, mentions] = await Promise.all([q('tags'), q('mentions')]);
-    return { tags: [...tags], mentions: [...mentions] };
+    const [tags, mentions, linkTags] = await Promise.all([
+      q('tags'),
+      q('mentions'),
+      // #tag nelle note dei link salvati (Da leggere): contano nel fascicolo del tag.
+      db.execute<{ name: string; links: number; last: string }>(sql`
+        SELECT value AS name, count(*)::int AS links, max(saved_on)::text AS last
+        FROM saved_links, unnest(tags) AS value
+        WHERE user_id = ${userId}
+        GROUP BY value`),
+    ]);
+    const merged = new Map([...tags].map((t) => [t.name, { ...t, links: 0 }]));
+    for (const l of linkTags) {
+      const t = merged.get(l.name);
+      if (t) Object.assign(t, { links: l.links, last: l.last > t.last ? l.last : t.last });
+      else merged.set(l.name, { name: l.name, pages: 0, links: l.links, last: l.last });
+    }
+    const tagList = [...merged.values()].sort((a, b) => b.pages + b.links - (a.pages + a.links) || a.name.localeCompare(b.name));
+    return { tags: tagList, mentions: [...mentions] };
   });
 
   /** Fascicolo cronologico: solo i paragrafi che citano il #tag o la @persona, su tutti gli anni. */
@@ -59,7 +75,27 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
           .map(({ blockId, node, checked }) => ({ blockId, node, checked })),
       }))
       .filter((e) => e.blocks.length);
-    return { kind, name, entries, truncated: rows.length === MAX_DOSSIER_PAGES };
+    // Link salvati con il #tag nella nota: nel fascicolo, al giorno in cui sono stati salvati.
+    const links =
+      kind === 'tag'
+        ? (
+            await db
+              .select({
+                id: savedLinks.id,
+                url: savedLinks.url,
+                title: savedLinks.title,
+                siteName: savedLinks.siteName,
+                note: savedLinks.note,
+                savedOn: savedLinks.savedOn,
+                readAt: savedLinks.readAt,
+              })
+              .from(savedLinks)
+              .where(and(eq(savedLinks.userId, req.user!.id), sql`${savedLinks.tags} @> ARRAY[${name}]::text[]`))
+              .orderBy(asc(savedLinks.savedOn), asc(savedLinks.savedAt))
+              .limit(MAX_DOSSIER_PAGES)
+          ).filter((l) => !(forPrint && isNoPrint(l.note, hidden)))
+        : [];
+    return { kind, name, entries, links, truncated: rows.length === MAX_DOSSIER_PAGES };
   });
 
   /** Per la pagina di un giorno: chi la cita ([[data]]) e cosa avevi scritto lo stesso giorno negli anni passati. */

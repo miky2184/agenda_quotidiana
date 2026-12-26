@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findUrl, prettyUrl, savedLabel } from './links';
+import { findUrl, mergeDossier, prettyUrl, savedLabel } from './links';
 
 describe('link salvati', () => {
   it('quando è stato salvato', () => {
@@ -15,5 +15,17 @@ describe('link salvati', () => {
   it('link da un testo condiviso', () => {
     expect(findUrl(null, 'guarda https://example.com/a!', 'https://altro.it')).toBe('https://example.com/a');
     expect(findUrl('', 'niente')).toBeNull();
+  });
+});
+
+describe('fascicolo con i link', () => {
+  const link = (id: string, savedOn: string) => ({ id, url: `https://x.it/${id}`, title: id, siteName: 'x.it', note: '#tag', savedOn, readAt: null });
+  it('paragrafi e link insieme per giorno, in ordine', () => {
+    const merged = mergeDossier([{ date: '2026-12-01' }, { date: '2026-12-10' }], [link('a', '2026-12-10'), link('b', '2026-11-20'), link('c', '2026-12-10')]);
+    expect(merged.map((d) => [d.date, !!d.entry, d.links.map((l) => l.id)])).toEqual([
+      ['2026-11-20', false, ['b']],
+      ['2026-12-01', true, []],
+      ['2026-12-10', true, ['a', 'c']],
+    ]);
   });
 });

@@ -167,6 +167,7 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
       description: savedLinks.description,
       siteName: savedLinks.siteName,
       note: savedLinks.note,
+      tags: savedLinks.tags,
       savedOn: savedLinks.savedOn,
       savedAt: savedLinks.savedAt,
       readAt: savedLinks.readAt,

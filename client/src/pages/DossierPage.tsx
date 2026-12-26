@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
-import { ArrowDownUp, ArrowRight, AtSign, FolderOpen, Hash, MapPin, Printer, Search } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, AtSign, BookmarkCheck, FolderOpen, Hash, MapPin, Printer, Search } from 'lucide-react';
 import { PageShell } from '../components/PageShell';
 import { BlockView } from '../components/BlockView';
 import { useCachedApi } from '../lib/cache';
@@ -9,11 +9,22 @@ import { normalizeToken } from '../lib/tags';
 import { useTagPrefs } from '../lib/tagPrefs';
 import { printStore } from '../lib/printStore';
 import { parseISODate, weekdayName } from '../lib/dates';
+import { mergeDossier, prettyUrl, type DossierLink } from '../lib/links';
 
 interface IndexItem {
   name: string;
   pages: number;
+  /** Link salvati con il tag nella nota (solo per i #tag). */
+  links?: number;
   last: string;
+}
+
+/** "3 giorni · 2 link · 4 gennaio" */
+function indexCount(i: IndexItem): string {
+  const parts = [];
+  if (i.pages) parts.push(`${i.pages} ${i.pages === 1 ? 'giorno' : 'giorni'}`);
+  if (i.links) parts.push(`${i.links} link`);
+  return parts.join(' · ');
 }
 
 const fmtDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long' });
@@ -74,7 +85,7 @@ function IndexColumn({ title, icon, kind, items }: { title: string; icon: React.
               <Link to={`/dossier/${kind}/${encodeURIComponent(i.name)}`} className="flex items-baseline gap-2 py-1.5 group">
                 <span className={kind === 'tag' ? 'tag-chip' : 'mention-chip'}>{kind === 'tag' ? '#' : '@'}{i.name}</span>
                 <span className="ml-auto text-xs text-ink-soft tabular-nums">
-                  {i.pages} {i.pages === 1 ? 'giorno' : 'giorni'} · {fmtDay.format(parseISODate(i.last)!)}
+                  {indexCount(i)} · {fmtDay.format(parseISODate(i.last)!)}
                 </span>
               </Link>
             </li>
@@ -85,21 +96,42 @@ function IndexColumn({ title, icon, kind, items }: { title: string; icon: React.
   );
 }
 
+/** Link salvato nel fascicolo: si apre nel browser; sotto, la nota con i tag. */
+function LinkRow({ link }: { link: DossierLink }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg bg-accent/5 px-2.5 py-1.5 -mx-1">
+      <BookmarkCheck size={15} className="mt-[3px] shrink-0 text-accent" aria-label="Link salvato" />
+      <div className="min-w-0">
+        <a href={link.url} target="_blank" rel="noopener noreferrer" className="font-body text-ink hover:text-accent break-words">
+          {link.title || prettyUrl(link.url)}
+        </a>
+        <span className="block text-[11px] text-ink-soft break-words">
+          {link.siteName || prettyUrl(link.url, 40).split('/')[0]}
+          {link.note && <> · <span className="italic">{link.note}</span></>}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** Fascicolo cronologico di un #tag o di una @persona: solo i paragrafi pertinenti. */
 export function DossierPage() {
   const { kind = '', name = '' } = useParams();
   const valid = kind === 'tag' || kind === 'mention';
-  const { data, error } = useCachedApi<{ entries: PageQuote[]; truncated: boolean }>(
+  const { data, error } = useCachedApi<{ entries: PageQuote[]; links?: DossierLink[]; truncated: boolean }>(
     valid ? `/api/dossier/${kind}/${encodeURIComponent(normalizeToken(name))}` : null,
   );
   const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem('agenda:dossier-order') === 'desc');
 
-  const entries = useMemo(() => (data ? (newestFirst ? [...data.entries].reverse() : data.entries) : []), [data, newestFirst]);
+  // Paragrafi degli appunti e link salvati con il tag, insieme per giorno.
+  const days = useMemo(() => (data ? mergeDossier(data.entries, data.links) : []), [data]);
+  const entries = useMemo(() => (newestFirst ? [...days].reverse() : days), [days, newestFirst]);
   if (!valid) return <Navigate to="/dossier" replace />;
 
   const sigil = kind === 'tag' ? '#' : '@';
   const highlight = `${kind}:${normalizeToken(name)}`;
   const paragraphs = data?.entries.reduce((n, e) => n + e.blocks.length, 0) ?? 0;
+  const linkCount = data?.links?.length ?? 0;
   let lastYear: string | null = null;
 
   const toggleOrder = () =>
@@ -117,17 +149,18 @@ export function DossierPage() {
           {sigil}
           {normalizeToken(name)}
         </h1>
-        {data && data.entries.length > 0 && (
+        {days.length > 0 && (
           <p className="mt-2 text-sm text-ink-soft">
-            {data.entries.length} {data.entries.length === 1 ? 'giorno' : 'giorni'} · {paragraphs} {paragraphs === 1 ? 'paragrafo' : 'paragrafi'} · dal{' '}
-            {full(data.entries[0]!.date)} al {full(data.entries[data.entries.length - 1]!.date)}
+            {days.length} {days.length === 1 ? 'giorno' : 'giorni'}
+            {paragraphs > 0 && ` · ${paragraphs} ${paragraphs === 1 ? 'paragrafo' : 'paragrafi'}`}
+            {linkCount > 0 && ` · ${linkCount} link`} · dal {full(days[0]!.date)} al {full(days[days.length - 1]!.date)}
           </p>
         )}
         <div className="mt-4 flex gap-2 no-print">
           <button className="btn-ghost text-sm flex items-center gap-1.5 -ml-2" onClick={toggleOrder}>
             <ArrowDownUp size={15} /> {newestFirst ? 'Dal più recente' : 'Dal più vecchio'}
           </button>
-          <button className="btn-ghost text-sm flex items-center gap-1.5" onClick={() => printStore.open({ scope: 'dossier', dossier: { kind: kind as 'tag' | 'mention', name: normalizeToken(name) } })} disabled={!data?.entries.length}>
+          <button className="btn-ghost text-sm flex items-center gap-1.5" onClick={() => printStore.open({ scope: 'dossier', dossier: { kind: kind as 'tag' | 'mention', name: normalizeToken(name) } })} disabled={!days.length}>
             <Printer size={15} /> Stampa Dossier
           </button>
         </div>
@@ -136,7 +169,7 @@ export function DossierPage() {
 
         {error && <p className="text-danger text-sm">{error}</p>}
         {!data && !error && <div className="h-4 w-2/3 rounded bg-rule/70 animate-pulse" />}
-        {data && !data.entries.length && <p className="font-body italic text-ink-soft">Nessun paragrafo cita {sigil}{normalizeToken(name)}.</p>}
+        {data && !days.length && <p className="font-body italic text-ink-soft">Nessun paragrafo cita {sigil}{normalizeToken(name)}.</p>}
 
         <div className="space-y-5">
           {entries.map((e) => {
@@ -153,8 +186,11 @@ export function DossierPage() {
                     <span className="block text-[11px] text-ink-soft capitalize">{weekdayName(d)}</span>
                   </Link>
                   <div className="border-l border-rule pl-4 space-y-1.5">
-                    {e.blocks.map((b, i) => (
+                    {e.entry?.blocks.map((b, i) => (
                       <BlockView key={b.blockId ?? i} block={b} highlight={highlight} />
+                    ))}
+                    {e.links.map((l) => (
+                      <LinkRow key={l.id} link={l} />
                     ))}
                   </div>
                 </article>

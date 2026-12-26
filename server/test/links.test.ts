@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeEntities, extractUrl, htmlCharset, normalizeUrl, parseMeta } from '../src/lib/links.js';
+import { decodeEntities, extractUrl, htmlCharset, normalizeUrl, noteTags, parseMeta, withoutTag } from '../src/lib/links.js';
 
 describe('link salvati', () => {
   it('normalizza: solo http(s), senza parametri di tracciamento', () => {
@@ -40,5 +40,12 @@ describe('link salvati', () => {
     expect(decodeEntities('&#x1F600; &lt;b&gt; &amp;amp; &unknown;')).toBe('😀 <b> &amp; &unknown;');
     expect(htmlCharset('<meta http-equiv="Content-Type" content="text/html; charset=ISO-8859-1">')).toBe('iso-8859-1');
     expect(htmlCharset('<meta charset=utf-8>')).toBe('utf-8');
+  });
+
+  it('#tag della nota: estratti e tolti dalla voce di lista', () => {
+    expect(noteTags('da provare #Cucina e #cucina, poi #Weekend-lungo.')).toEqual(['cucina', 'weekend-lungo']);
+    expect(noteTags('niente tag, solo C# e mail@x.it#frammento')).toEqual([]);
+    expect(withoutTag('da provare #Cucina #cucinare (#cucina)', 'cucina')).toBe('da provare #cucinare ()');
+    expect(withoutTag('#cucina', 'cucina')).toBe('');
   });
 });

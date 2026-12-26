@@ -2,7 +2,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { apiTokens, savedLinks, users } from '../db/schema.js';
-import { hostLabel, parseMeta } from '../lib/links.js';
+import { hostLabel, noteTags, parseMeta } from '../lib/links.js';
+import { getUserTags } from '../lib/userTags.js';
+import { listMemberIds, syncLinkListItems } from './lists.js';
 import { safeFetchPage, UnsafeUrlError } from '../lib/safeFetch.js';
 import { todayInTz } from '../lib/tz.js';
 import { publish } from './live.js';
@@ -21,6 +23,7 @@ export const linkColumns = {
   imageUrl: savedLinks.imageUrl,
   siteName: savedLinks.siteName,
   note: savedLinks.note,
+  tags: savedLinks.tags,
   source: savedLinks.source,
   savedOn: savedLinks.savedOn,
   savedAt: savedLinks.savedAt,
@@ -52,7 +55,7 @@ export async function saveLink(
   const note = (opts.note ?? '').trim();
   const [row] = await db
     .insert(savedLinks)
-    .values({ userId, url, note, source: opts.source, savedOn: todayInTz() })
+    .values({ userId, url, note, tags: noteTags(note), source: opts.source, savedOn: todayInTz() })
     .onConflictDoUpdate({
       target: [savedLinks.userId, savedLinks.url],
       set: {
@@ -60,11 +63,13 @@ export async function saveLink(
         savedOn: todayInTz(),
         readAt: null,
         note: note ? note : sql`${savedLinks.note}`,
+        tags: note ? noteTags(note) : sql`${savedLinks.tags}`,
         updatedAt: sql`now()`,
       },
     })
     .returning({ ...linkColumns, existed: sql<boolean>`xmax <> 0` });
   const { existed, ...link } = row!;
+  await syncLinkLists(userId, link);
 
   if (link.fetchedAt) return { link, existed };
   // Anteprima: si aspetta un poco (così il Comando rapido può dire il titolo), poi continua da sola.
@@ -98,7 +103,16 @@ export async function refreshPreview(userId: string, id: string): Promise<SavedL
     .where(and(eq(savedLinks.userId, userId), eq(savedLinks.id, id)))
     .returning(linkColumns);
   publish([userId], { type: 'links' });
+  // Il titolo appena arrivato aggiorna anche le voci delle liste collegate.
+  if (row) await syncLinkLists(userId, row);
   return row ?? null;
+}
+
+/** Voci delle liste collegate ai #tag della nota; avvisa i membri delle liste toccate. */
+export async function syncLinkLists(userId: string, link: Pick<SavedLink, 'id' | 'url' | 'title' | 'note' | 'tags'>, origin?: string | null): Promise<void> {
+  const privateTags = (await getUserTags(userId)).private;
+  const changed = await syncLinkListItems(db, userId, link, privateTags);
+  for (const listId of changed) publish(await listMemberIds(listId), { type: 'lists', listId }, origin);
 }
 
 // ---- Codici personali (Comando rapido) ----------------------------------------

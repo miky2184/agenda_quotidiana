@@ -10,6 +10,7 @@ import type { PageQuote, PMNode, Task } from '../lib/types';
 import { DocView } from '../components/DocView';
 import { photoUrl } from '../lib/media';
 import { BlockView } from '../components/BlockView';
+import { mergeDossier, prettyUrl, type DossierLink } from '../lib/links';
 
 interface PrintEvent {
   summary: string;
@@ -332,7 +333,7 @@ export function PrintDossierPage() {
   const valid = kind === 'tag' || kind === 'mention';
   const token = normalizeToken(name);
   const reqKey = `${kind}/${token}`;
-  const [loaded, setLoaded] = useState<{ key: string; data: { entries: PageQuote[]; truncated: boolean } } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; data: { entries: PageQuote[]; links?: DossierLink[]; truncated: boolean } } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const data = loaded?.key === reqKey ? loaded.data : null;
 
@@ -340,7 +341,7 @@ export function PrintDossierPage() {
     if (!valid) return;
     let alive = true;
     setError(null);
-    api<{ entries: PageQuote[]; truncated: boolean }>(`/api/dossier/${kind}/${encodeURIComponent(token)}?print=1`)
+    api<{ entries: PageQuote[]; links?: DossierLink[]; truncated: boolean }>(`/api/dossier/${kind}/${encodeURIComponent(token)}?print=1`)
       .then((d) => alive && setLoaded({ key: reqKey, data: d }))
       .catch((e) => alive && setError(e instanceof ApiError ? e.message : 'Serve la connessione al server per preparare la stampa.'));
     return () => {
@@ -350,11 +351,12 @@ export function PrintDossierPage() {
 
   const sigil = kind === 'tag' ? '#' : '@';
   useTitle(`Dossier ${sigil}${token}`);
-  useAutoPrint(!!data && data.entries.length > 0);
+  const entries = data ? mergeDossier(data.entries, data.links) : [];
+  useAutoPrint(entries.length > 0);
   if (!valid) return <Navigate to="/dossier" replace />;
 
-  const entries = data?.entries ?? [];
-  const paragraphs = entries.reduce((n, e) => n + e.blocks.length, 0);
+  const paragraphs = entries.reduce((n, e) => n + (e.entry?.blocks.length ?? 0), 0);
+  const linkCount = data?.links?.length ?? 0;
   let lastYear = '';
   return (
     <div className="print-root">
@@ -387,7 +389,11 @@ export function PrintDossierPage() {
                       <span className="pd-dossier">{sigil}{token}</span>
                     </span>
                     <span className="pd-meta">
-                      <span>{entries.length} {entries.length === 1 ? 'giorno' : 'giorni'} · {paragraphs} {paragraphs === 1 ? 'paragrafo' : 'paragrafi'}</span>
+                      <span>
+                        {entries.length} {entries.length === 1 ? 'giorno' : 'giorni'}
+                        {paragraphs > 0 && ` · ${paragraphs} ${paragraphs === 1 ? 'paragrafo' : 'paragrafi'}`}
+                        {linkCount > 0 && ` · ${linkCount} link`}
+                      </span>
                       <span>dal {long(entries[0]!.date)} al {long(entries[entries.length - 1]!.date)}</span>
                     </span>
                   </div>
@@ -419,7 +425,13 @@ export function PrintDossierPage() {
                             <span className="pd-entry-wd">{weekdayName(d)}</span>
                           </div>
                           <div className="pd-entry-body">
-                            {e.blocks.map((b, i) => <BlockView key={b.blockId ?? i} block={b} />)}
+                            {e.entry?.blocks.map((b, i) => <BlockView key={b.blockId ?? i} block={b} />)}
+                            {e.links.map((l) => (
+                              <p key={l.id} className="pd-link-row">
+                                🔗 {l.title || prettyUrl(l.url)} <span className="print-muted">— {l.url}</span>
+                                {l.note && <span className="print-muted"> · {l.note}</span>}
+                              </p>
+                            ))}
                           </div>
                         </article>
                       </div>
