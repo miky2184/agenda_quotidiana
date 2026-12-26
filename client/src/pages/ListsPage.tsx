@@ -9,6 +9,7 @@ import { useCachedApi } from '../lib/cache';
 import { localDb } from '../lib/local';
 import { LIST_ICONS, listsApi, sortItems, splitQuantity, type ListDetail, type ListItem, type ListMember, type ListSummary } from '../lib/lists';
 import { syncNow } from '../lib/syncNow';
+import { live, useLiveEvents } from '../lib/live';
 import { useOnline } from '../lib/syncStatus';
 import { normalizeTagName, TAG_NAME_RE } from '../lib/tagPrefs';
 
@@ -18,13 +19,24 @@ const POLL_MS = 10_000;
 const errText = (e: unknown, fallback = 'Operazione non riuscita') =>
   e instanceof ApiError ? e.message : navigator.onLine ? fallback : 'Sei offline: riprova appena torna la rete';
 
-/** Riscarica ogni 10 s con la pagina visibile, al ritorno sulla scheda e col tasto sync. */
-function useLiveRefresh(refresh: () => Promise<void>) {
+/**
+ * Riscarica appena un familiare o un altro dispositivo cambia la lista (tempo reale), al ritorno sulla
+ * scheda, col tasto sync e, se la connessione degli eventi manca, ogni 10 s con la pagina visibile.
+ */
+function useLiveRefresh(refresh: () => Promise<void>, listId?: string) {
   const ref = useRef(refresh);
   ref.current = refresh;
+  useLiveEvents(
+    (ev) => ev.type === 'resync' || (ev.type === 'lists' && (!listId || !ev.listId || ev.listId === listId)),
+    () => void ref.current().catch(() => {}),
+    400,
+  );
   useEffect(() => {
     const quiet = () => void ref.current().catch(() => {});
-    const t = window.setInterval(() => document.visibilityState === 'visible' && navigator.onLine && quiet(), POLL_MS);
+    const t = window.setInterval(
+      () => document.visibilityState === 'visible' && navigator.onLine && !live.isConnected() && quiet(),
+      POLL_MS,
+    );
     const onVisible = () => document.visibilityState === 'visible' && quiet();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', quiet);
@@ -203,7 +215,7 @@ export function ListPage() {
     setData(d);
     void localDb()?.cache.put({ key: url, data: d, at: Date.now() }).catch(() => {});
   }, [url, setData]);
-  useLiveRefresh(refresh);
+  useLiveRefresh(refresh, id);
 
   const run = async (fn: () => Promise<void>, undo?: () => void) => {
     setError(null);

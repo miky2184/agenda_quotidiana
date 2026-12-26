@@ -13,6 +13,7 @@ import { backupStatus, dirStats, findOrphanPhotos, removeUploads } from '../serv
 import { syncAllFeeds } from '../services/calendar.js';
 import { getVapidPublicKey } from '../services/push.js';
 import { purgeOrphanSketches } from './sketches.js';
+import { connectionCount } from '../services/live.js';
 
 const startedAt = new Date();
 const version = (() => {
@@ -133,7 +134,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         email: { configured: !!(config.smtp.host && config.smtp.from) },
         ocr: ocr[0],
       },
-      sessions: sessions[0],
+      sessions: { ...sessions[0]!, live: connectionCount() },
       calendars: feeds.map((f) => ({
         id: f.id,
         name: f.name,

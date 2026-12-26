@@ -4,6 +4,7 @@ import { ApiError } from '../lib/api';
 import { attachmentsApi, photoUrl, type Attachment } from '../lib/media';
 import { isNoPrint } from '../lib/noprint';
 import { PrinterOffIcon } from './PrinterOffIcon';
+import { useLiveEvents } from '../lib/live';
 
 export interface GalleryControl {
   pick: () => void;
@@ -32,6 +33,8 @@ export function PhotoGallery({ date, controlRef }: { date: string; controlRef: R
   useEffect(() => {
     void load();
   }, [load]);
+  // Foto aggiunte, tolte o modificate da un altro dispositivo.
+  useLiveEvents((ev) => ev.type === 'photos' || ev.type === 'resync', () => void load());
 
   // OCR in corso: si ricontrolla finché il testo è pronto.
   const pending = items.some((i) => i.ocrStatus === 'pending');

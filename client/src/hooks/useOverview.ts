@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { api } from '../lib/api';
 import { useCachedApi } from '../lib/cache';
 import { syncNow } from '../lib/syncNow';
+import { useLiveEvents } from '../lib/live';
 import type { OverviewDay } from '../lib/types';
 
 interface Overview {
@@ -35,6 +36,15 @@ export function useOverview(from: string | null, to: string | null) {
       off();
     };
   }, [refresh]);
+
+  // In tempo reale: appunti, attività, promemoria o foto cambiati su un altro dispositivo.
+  useLiveEvents(
+    (ev) =>
+      ev.type === 'resync' || ev.type === 'tasks' || ev.type === 'reminders' || ev.type === 'photos' ||
+      (ev.type === 'page' && !!from && !!to && !!ev.date && ev.date >= from && ev.date <= to),
+    () => void refresh().catch(() => {}),
+    1500,
+  );
 
   const patchTask = useCallback(
     (taskId: string, isCompleted: boolean) =>

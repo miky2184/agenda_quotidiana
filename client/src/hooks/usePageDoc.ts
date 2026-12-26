@@ -4,6 +4,7 @@ import { api, ApiError } from '../lib/api';
 import { drafts, type Draft } from '../lib/drafts';
 import { localDb } from '../lib/local';
 import { canonical, mergeDocs, sameDoc } from '../lib/merge';
+import { clientId, live, useLiveEvents } from '../lib/live';
 import { syncNow } from '../lib/syncNow';
 import { syncStatus } from '../lib/syncStatus';
 import type { Task } from '../lib/types';
@@ -95,7 +96,7 @@ export async function putPage(
   const res = await fetch(`/api/pages/${date}`, {
     method: 'PUT',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
     body,
     keepalive: keepalive && body.length < 60_000,
     // Mai un salvataggio appeso per sempre (rete instabile, app sospesa): gli altri lo aspettano.
@@ -413,10 +414,20 @@ export function usePageDoc(userId: string, date: string, onTasks?: (tasks: Task[
     [date, key], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  // Aggiornamenti dagli altri dispositivi: ogni 30 s con la pagina visibile, al ritorno sulla scheda, col tasto sync.
+  // In tempo reale: un altro dispositivo ha salvato questo giorno (o le sue attività), o ci si è riconnessi.
+  useLiveEvents(
+    (ev) => (ev.type === 'page' && ev.date === date) || ev.type === 'tasks' || ev.type === 'resync',
+    () => void pull().catch(() => {}),
+  );
+
+  // Aggiornamenti dagli altri dispositivi anche senza il tempo reale: ogni 30 s con la pagina visibile
+  // (solo se la connessione degli eventi manca), al ritorno sulla scheda, col tasto sync.
   useEffect(() => {
     const quietPull = () => void pull().catch(() => {});
-    const t = window.setInterval(() => document.visibilityState === 'visible' && navigator.onLine && quietPull(), POLL_MS);
+    const t = window.setInterval(
+      () => document.visibilityState === 'visible' && navigator.onLine && !live.isConnected() && quietPull(),
+      POLL_MS,
+    );
     const onVisible = () => document.visibilityState === 'visible' && quietPull();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', quietPull);

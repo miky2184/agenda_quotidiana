@@ -9,7 +9,8 @@ import { extractFromDoc, extractLinks, normalizeToken, type PMNode } from '../li
 import { extractTodoBlocks } from '../lib/todo.js';
 import { getUserTags } from '../lib/userTags.js';
 import { syncTodoTasks, tasksForDate } from '../services/tasks.js';
-import { syncListItems } from '../services/lists.js';
+import { listMemberIds, syncListItems } from '../services/lists.js';
+import { originOf, publish } from '../services/live.js';
 import { syncPagePlaces } from '../services/places.js';
 import { isEmptyDoc, lineDiff, lockPage, saveVersion, snapshotReason } from '../services/pageVersions.js';
 
@@ -104,14 +105,19 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
         // #todo automatico: ogni blocco con #todo diventa (o aggiorna) un'attività del giorno.
         await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc, todoTags));
         // #tag collegati alle liste (spesa, desideri…): la riga diventa una voce della lista.
-        await syncListItems(tx, userId, date, doc, userTags.private);
+        const changedLists = await syncListItems(tx, userId, date, doc, userTags.private);
         // Luoghi citati (📍): in quali giorni compare ciascuno.
         await syncPagePlaces(tx, userId, date, doc);
-        return { conflict: false as const, updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx) };
+        return { conflict: false as const, updatedAt: row!.updatedAt, tasks: await tasksForDate(userId, date, tx), changedLists };
       });
       if (result.conflict) {
         return reply.code(409).send({ error: 'Pagina modificata da un altro dispositivo', contentJson: result.contentJson, updatedAt: result.updatedAt, tasks: result.tasks });
       }
+      // Tempo reale: gli altri dispositivi con questo giorno aperto lo riscaricano; le liste condivise
+      // toccate dalle righe con il loro #tag avvisano tutti i membri.
+      const origin = originOf(req);
+      publish([userId], { type: 'page', date }, origin);
+      for (const listId of result.changedLists) publish(await listMemberIds(listId), { type: 'lists', listId }, origin);
       return { date, tags, mentions, updatedAt: result.updatedAt, tasks: result.tasks };
     },
   );

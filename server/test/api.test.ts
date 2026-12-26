@@ -255,6 +255,87 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(admin, 'GET', `/api/pages/${DAY}/versions/00000000-0000-0000-0000-000000000000`)).statusCode).toBe(404);
   });
 
+  it('tempo reale: avvisi agli altri dispositivi e ai membri delle liste, chiusura al logout', async () => {
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = app.server.address() as import('node:net').AddressInfo;
+    const base = `http://127.0.0.1:${port}`;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const open = async (cookie: string, client: string) => {
+      const ctrl = new AbortController();
+      const res = await fetch(`${base}/api/events?client=${client}`, { headers: { cookie }, signal: ctrl.signal });
+      let text = '';
+      let ended = false;
+      if (res.ok) {
+        const reader = res.body!.getReader();
+        const dec = new TextDecoder();
+        void (async () => {
+          try {
+            for (;;) {
+              const r = await reader.read();
+              if (r.done) break;
+              text += dec.decode(r.value);
+            }
+          } catch {
+            /* interrotta */
+          }
+          ended = true;
+        })();
+      }
+      const waitFor = async (pred: (t: string) => boolean, ms = 3000) => {
+        for (const end = Date.now() + ms; !pred(text); await sleep(20)) if (Date.now() > end) throw new Error(`evento non arrivato: ${JSON.stringify(text)}`);
+      };
+      return { res, waitFor, text: () => text, ended: () => ended, close: () => ctrl.abort() };
+    };
+    const changes = (t: string) => [...t.matchAll(/event: change\ndata: (.*)\n/g)].map((m) => JSON.parse(m[1]!));
+
+    expect((await fetch(`${base}/api/events`)).status).toBe(401);
+    const laptop = await open(admin, 'tab-admin-laptop');
+    const phone = await open(admin, 'tab-admin-phone');
+    const annaTab = await open(anna, 'tab-anna-tablet');
+    expect(laptop.res.headers.get('content-type')).toContain('text/event-stream');
+    expect(laptop.res.headers.get('x-accel-buffering')).toBe('no');
+    for (const s of [laptop, phone, annaTab]) await s.waitFor((t) => t.includes('event: ready'));
+
+    // Pagina salvata dal portatile: la vede il telefono, non il portatile stesso né un altro familiare.
+    const saved = await app.inject({
+      method: 'PUT',
+      url: '/api/pages/2026-12-21',
+      headers: { cookie: admin, 'x-client-id': 'tab-admin-laptop' },
+      payload: { contentJson: doc(P('tempo reale')) },
+    });
+    expect(saved.statusCode).toBe(200);
+    await phone.waitFor((t) => t.includes('"type":"page"'));
+    expect(changes(phone.text())).toEqual([{ type: 'page', date: '2026-12-21' }]);
+
+    // Attività aggiunta dal telefono: la vede il portatile.
+    await app.inject({ method: 'POST', url: '/api/tasks', headers: { cookie: admin, 'x-client-id': 'tab-admin-phone' }, payload: { date: '2026-12-21', title: 'live' } });
+    await laptop.waitFor((t) => t.includes('"type":"tasks"'));
+
+    // Lista condivisa con Anna: ogni voce aggiunta la avvisa.
+    const family = (await call(admin, 'GET', '/api/family')).json().users as { id: string; displayName: string }[];
+    const annaId = family.find((u) => u.displayName === 'Anna')!.id;
+    const list = (await call(admin, 'POST', '/api/lists', { name: 'Spesa live' })).json().list as { id: string };
+    await call(admin, 'PUT', `/api/lists/${list.id}/members`, { userIds: [annaId] });
+    await annaTab.waitFor((t) => changes(t).some((e) => e.listId === list.id));
+    const before = changes(annaTab.text()).length;
+    expect((await call(admin, 'POST', `/api/lists/${list.id}/items`, { title: 'latte' })).statusCode).toBe(201);
+    await annaTab.waitFor((t) => changes(t).length > before);
+    expect(changes(annaTab.text()).every((e) => e.type === 'lists')).toBe(true);
+
+    await sleep(100);
+    expect(changes(laptop.text()).some((e) => e.type === 'page')).toBe(false);
+
+    // Logout: la connessione aperta con quella sessione si chiude.
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'anna', password: 'password-di-prova' } });
+    const anna2 = cookieOf(login);
+    const second = await open(anna2, 'tab-anna-second');
+    await second.waitFor((t) => t.includes('event: ready'));
+    await call(anna2, 'POST', '/api/auth/logout');
+    for (const end = Date.now() + 3000; !second.ended(); await sleep(20)) if (Date.now() > end) throw new Error('connessione non chiusa');
+
+    for (const s of [laptop, phone, annaTab]) s.close();
+  });
+
   it('amministrazione: solo per l\'amministratore, con stato, backup e manutenzione', async () => {
     expect((await call(anna, 'GET', '/api/admin/status')).statusCode).toBe(403);
     expect((await call(anna, 'POST', '/api/admin/maintenance/sessions')).statusCode).toBe(403);

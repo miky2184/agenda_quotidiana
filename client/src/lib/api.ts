@@ -1,3 +1,5 @@
+import { clientId } from './live';
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -9,7 +11,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const res = await fetch(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
     credentials: 'same-origin',
-    headers: init.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { 'X-Client-Id': clientId, ...(init.body !== undefined && { 'Content-Type': 'application/json' }) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   const data = res.headers.get('content-type')?.includes('application/json') ? await res.json() : null;
