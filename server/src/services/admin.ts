@@ -69,7 +69,9 @@ export async function findOrphanPhotos(uploadsDir: string, referenced: Set<strin
       const rel = path.posix.join('photos', u.name, f.name);
       if (referenced.has(rel)) continue;
       const st = await fsp.stat(path.join(dir, f.name)).catch(() => null);
-      if (!st || now - st.mtimeMs < minAgeMs) continue;
+      // mtimeMs ha i decimali, Date.now() no: un file scritto in questo stesso millisecondo
+      // risulterebbe "nel futuro" di una frazione. Un'età negativa conta come zero.
+      if (!st || Math.max(0, now - st.mtimeMs) < minAgeMs) continue;
       out.push({ rel, bytes: st.size });
     }
   }
