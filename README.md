@@ -128,6 +128,8 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET | `/api/places/search?q=` · `/api/places/nearby?lat=&lon=` | ricerca su OpenStreetMap (Photon) / posti vicini alla posizione |
 | GET/PATCH/DELETE | `/api/places/:id` | scheda con i paragrafi dei giorni in cui compare / rinomina / togli |
 | GET | `/api/ai/status` | AI attiva? giorni indicizzati e in attesa |
+| GET/POST | `/api/templates` | modelli di pagina dell'utente / nuovo modello (`{name, contentJson, weekdays}`; senza schizzi né id di riga) |
+| PATCH/DELETE | `/api/templates/:id` | modifica / eliminazione di un modello |
 | GET | `/api/events?client=` | aggiornamenti in tempo reale (Server-Sent Events): avvisi `change` con tipo (`page`, `tasks`, `reminders`, `photos`, `lists`) e giorno o lista, mai contenuti |
 | GET | `/api/admin/status?fresh=1` | solo amministratore: versione, database (dimensione, conteggi, tabelle), spazio occupato e disco, servizi (AI, trascrizione, notifiche, email, OCR), sessioni, calendari con errori |
 | GET | `/api/admin/backups` | solo amministratore: ultimo backup notturno e storico, letti da `BACKUP_DIR` |
@@ -149,6 +151,16 @@ Dal selettore **Giorno · Settimana · Mese** nell'intestazione (da tablet in su
 - **Mese** (`/month/AAAA-MM`): griglia da lunedì a domenica con le prime voci di ogni giorno; sul telefono pallini colorati. Toccando un giorno lo si vede per intero nel riquadro accanto (sotto, su iPhone); doppio clic apre la pagina.
 - Le righe **#privato** non compaiono nelle anteprime: la panoramica si guarda di sfuggita, anche su un tablet condiviso. Restano visibili nella pagina del giorno.
 - Si sfoglia con le frecce, con **← →** da tastiera (**T** torna a oggi) o con uno swipe; **⌘/Ctrl+P** propone la stampa della settimana o del mese aperti. Offline si vede l'ultima copia salvata sul dispositivo.
+
+## Modelli di pagina
+
+Strutture di partenza per gli appunti, personali per ogni familiare: un diario serale, il piano della settimana, la traccia di una riunione. Si creano in *Impostazioni → Modelli di pagina*, da zero o partendo da tre esempi pronti, con lo stesso editor degli appunti.
+
+- **Inserimento**: dall'icona dei modelli accanto ad *Appunti*. Su una pagina vuota il modello diventa la pagina, altrimenti si aggiunge in fondo; si annulla con ⌘Z/Ctrl+Z.
+- **Giorni della settimana**: un modello può essere proposto in certi giorni (es. il piano della settimana il lunedì). La pagina vuota di quei giorni mostra un suggerimento da toccare, che si può chiudere per quel giorno. Non viene mai inserito da solo, così sfogliare i giorni non crea pagine.
+- **Segnaposto**: `{data}`, `{giorno}`, `{mese}`, `{anno}` e `{settimana}` diventano i dati del giorno della pagina (es. "Riunione del {data}" → "Riunione del lunedì 4 gennaio 2027"). Righe con #tag, @persone e #todo funzionano come se fossero scritte a mano.
+- Gli schizzi non entrano nei modelli (appartengono a un giorno preciso); ogni inserimento crea righe nuove, quindi attività e promemoria restano separati tra un giorno e l'altro. I modelli sono anche nell'esportazione ZIP (`dati/modelli.json`).
+- La migrazione `0009` crea la tabella `page_templates`: parte da sola all'avvio.
 
 ## Aggiornamenti in tempo reale
 

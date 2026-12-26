@@ -6,6 +6,8 @@ import { openReminderForSelection } from './extensions/ReminderBadge';
 interface Props {
   editor: Editor;
   variant: 'inline' | 'keyboard';
+  /** Senza promemoria, luoghi e media (editor dei modelli di pagina). */
+  simple?: boolean;
 }
 
 function Btn({
@@ -49,7 +51,7 @@ function Btn({
   );
 }
 
-export function EditorToolbar({ editor, variant }: Props) {
+export function EditorToolbar({ editor, variant, simple = false }: Props) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -77,9 +79,13 @@ export function EditorToolbar({ editor, variant }: Props) {
       <Btn label="Elenco puntato" active={s.bullet} onPress={() => c().toggleBulletList().run()}><List size={size} /></Btn>
       <Btn label="Checkbox" active={s.task} onPress={() => c().toggleTaskList().run()}><ListChecks size={size} /></Btn>
       <Btn label="Orario (/ora)" onPress={() => editor.commands.insertTime()}><Clock size={size} /></Btn>
-      <Btn label="Promemoria per questa riga" onPress={() => openReminderForSelection(editor)}><Bell size={size} /></Btn>
-      <Btn label="Luogo" onClickOnly onPress={() => editor.storage.place.openPicker?.()}><MapPin size={size} /></Btn>
-      <MediaButtons editor={editor} size={size} />
+      {!simple && (
+        <>
+          <Btn label="Promemoria per questa riga" onPress={() => openReminderForSelection(editor)}><Bell size={size} /></Btn>
+          <Btn label="Luogo" onClickOnly onPress={() => editor.storage.place.openPicker?.()}><MapPin size={size} /></Btn>
+          <MediaButtons editor={editor} size={size} />
+        </>
+      )}
       {variant === 'inline' && (
         <>
           <span className="w-px h-5 bg-rule mx-1" aria-hidden />

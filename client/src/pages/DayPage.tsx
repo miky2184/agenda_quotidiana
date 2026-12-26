@@ -19,7 +19,9 @@ import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
 import { PhotoGallery, type GalleryControl } from '../components/PhotoGallery';
 import { VoiceRecorder } from '../components/VoiceRecorder';
 import { SketchEditor, type SketchMeta } from '../sketch/SketchEditor';
-import { History, ImagePlus, Mic, PencilLine } from 'lucide-react';
+import { History, ImagePlus, LayoutTemplate, Mic, PencilLine, X } from 'lucide-react';
+import { Popover } from '../components/Popover';
+import { isoWeekday, templateForDate, weekdaysLabel, type PageTemplate } from '../lib/templates';
 import { PageHistory } from '../components/PageHistory';
 import { usePageDoc } from '../hooks/usePageDoc';
 import { applyDocKeepingCursor } from '../editor/applyRemote';
@@ -170,6 +172,36 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
     editor.chain().setContent(doc, { emitUpdate: true }).run();
     onChange(editor.getJSON());
     setNotice(`Ripristinata la versione di ${at}. Per tornare indietro: ⌘Z/Ctrl+Z o di nuovo la cronologia.`);
+  };
+
+  // ---- Modelli di pagina ----
+  const { data: templateData } = useCachedApi<{ templates: PageTemplate[] }>('/api/templates');
+  const templates = templateData?.templates ?? [];
+  const [pageEmpty, setPageEmpty] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const check = () => setPageEmpty(editor.isEmpty);
+    check();
+    editor.on('transaction', check);
+    return () => {
+      editor.off('transaction', check);
+    };
+  }, [editor]);
+  const dismissKey = `agenda:template-dismissed:${date}`;
+  const [suggestDismissed, setSuggestDismissed] = useState(() => localStorage.getItem(dismissKey) === '1');
+  const suggested = templates.filter((t) => t.weekdays.includes(isoWeekday(date)));
+  /** Pagina vuota: il modello diventa la pagina; altrimenti si aggiunge in fondo. Si annulla con ⌘Z. */
+  const insertTemplate = (t: PageTemplate) => {
+    if (!editor || editor.isDestroyed) return;
+    const content = templateForDate(t.contentJson, date);
+    if (!content.length) return;
+    if (editor.isEmpty) editor.chain().setContent({ type: 'doc', content }, { emitUpdate: true }).focus('end').run();
+    else editor.chain().insertContentAt(editor.state.doc.content.size, content).focus('end').run();
+    onChange(editor.getJSON());
+  };
+  const dismissSuggestion = () => {
+    localStorage.setItem(dismissKey, '1');
+    setSuggestDismissed(true);
   };
 
   const [placePicker, setPlacePicker] = useState(false);
@@ -389,14 +421,67 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
               <div className="flex items-center gap-1">
                 <h2 className="font-display text-lg text-accent">Appunti</h2>
                 {editor && (!coarse || !focused) && (
-                  <button className="btn-ghost !p-1.5 text-ink-soft" onClick={() => setHistoryOpen(true)} aria-label="Cronologia della pagina" title="Cronologia della pagina">
-                    <History size={16} />
-                  </button>
+                  <>
+                    <Popover
+                      align="left"
+                      trigger={({ toggle }) => (
+                        <button className="btn-ghost !p-1.5 text-ink-soft" onClick={toggle} aria-label="Inserisci un modello" title="Inserisci un modello">
+                          <LayoutTemplate size={16} />
+                        </button>
+                      )}
+                    >
+                      {(close) => (
+                        <div className="text-sm w-52">
+                          <p className="section-label mb-1.5">Inserisci un modello</p>
+                          {templates.length ? (
+                            <ul className="-mx-1">
+                              {templates.map((t) => (
+                                <li key={t.id}>
+                                  <button
+                                    className="w-full text-left rounded-md px-2 py-1.5 hover:bg-accent/5"
+                                    onClick={() => {
+                                      close();
+                                      insertTemplate(t);
+                                    }}
+                                  >
+                                    <span className="block">{t.name}</span>
+                                    {t.weekdays.length > 0 && <span className="block text-[11px] text-ink-soft">proposto {weekdaysLabel(t.weekdays)}</span>}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-ink-soft text-xs">Ancora nessun modello.</p>
+                          )}
+                          <Link to="/templates" className="mt-2 block text-xs text-accent font-semibold">
+                            {templates.length ? 'Gestisci i modelli' : 'Crea un modello'} →
+                          </Link>
+                        </div>
+                      )}
+                    </Popover>
+                    <button className="btn-ghost !p-1.5 text-ink-soft" onClick={() => setHistoryOpen(true)} aria-label="Cronologia della pagina" title="Cronologia della pagina">
+                      <History size={16} />
+                    </button>
+                  </>
                 )}
               </div>
               {editor && !coarse && <EditorToolbar editor={editor} variant="inline" />}
               {editor && coarse && !focused && mediaBar}
             </div>
+            {editor && pageEmpty && suggested.length > 0 && !suggestDismissed && (
+              <div className="mx-6 sm:mx-9 mb-2 flex items-center gap-2 flex-wrap rounded-lg bg-accent/8 px-3 py-2 text-sm" role="note">
+                <LayoutTemplate size={16} className="text-accent shrink-0" aria-hidden />
+                <span className="text-ink-soft">Parti da un modello:</span>
+                {suggested.map((t) => (
+                  <button key={t.id} className="rounded-full bg-accent text-[var(--accent-ink)] px-3 py-1 text-xs font-semibold" onClick={() => insertTemplate(t)}>
+                    {t.name}
+                  </button>
+                ))}
+                <button className="ml-auto btn-ghost !p-1 text-ink-soft" onClick={dismissSuggestion} aria-label="Non proporre oggi" title="Non proporre oggi">
+                  <X size={15} />
+                </button>
+              </div>
+            )}
             <div className={`paper flex-1 px-6 sm:px-9 pt-1 ${memory?.backlinks.length ? '' : 'rounded-b-[14px]'}`} onClick={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}>
               {loadError ? (
                 <p className="text-danger text-sm py-8">Impossibile caricare la pagina: {loadError}</p>
