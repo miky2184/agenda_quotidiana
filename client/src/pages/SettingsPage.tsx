@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Check, ChevronRight, Copy, Download, Gauge, LogOut, Plus, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, LayoutTemplate, Copy, Download, Gauge, LogOut, Plus, Trash2, UserRound } from 'lucide-react';
 import { useOnline, useSyncState } from '../lib/syncStatus';
 import { useAuth } from '../auth/AuthContext';
 import { useSettings, type PaperStyle, type Theme } from '../settings/SettingsContext';
@@ -40,6 +40,14 @@ export function SettingsPage() {
         </section>
         <AppearancePanel />
         <TagsPanel />
+        <Link to="/templates" className="sheet px-6 py-4 flex items-center gap-3 hover:ring-2 hover:ring-accent/30 transition">
+          <LayoutTemplate size={20} className="text-accent" aria-hidden />
+          <span className="flex-1">
+            <span className="block font-display text-lg text-accent">Modelli di pagina</span>
+            <span className="block text-sm text-ink-soft">Strutture di partenza: diario serale, piano della settimana…</span>
+          </span>
+          <ChevronRight size={18} className="text-ink-soft" aria-hidden />
+        </Link>
         <WeatherPanel />
         <CalendarPanel />
         <NotificationsPanel />

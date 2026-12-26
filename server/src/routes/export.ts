@@ -14,6 +14,7 @@ import {
   listItems,
   listMembers,
   lists,
+  pageTemplates,
   places,
   reminders,
   userSettings,
@@ -44,7 +45,8 @@ pagine/AAAA/AAAA-MM-GG.md   ogni giornata in Markdown (si apre con qualsiasi edi
 foto/AAAA-MM-GG/            le foto allegate, in JPEG
 schizzi/                    gli schizzi, in SVG
 dati/*.json                 tutti i dati in forma completa (pagine nel formato dell'editor,
-                            attività, promemoria, liste, luoghi, calendari, impostazioni)
+                            attività, promemoria, liste, luoghi, calendari, impostazioni,
+                            modelli di pagina)
 
 Contenuto: ${counts.pages} pagine, ${counts.photos} foto, ${counts.sketches} schizzi, ${counts.tasks} attività,
 ${counts.reminders} promemoria, ${counts.lists} liste, ${counts.places} luoghi.
@@ -136,6 +138,11 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
     .from(calendarFeeds)
     .where(eq(calendarFeeds.userId, userId));
   const [settings] = await db.select().from(userSettings).where(eq(userSettings.userId, userId));
+  const templates = await db
+    .select({ name: pageTemplates.name, weekdays: pageTemplates.weekdays, contentJson: pageTemplates.contentJson })
+    .from(pageTemplates)
+    .where(eq(pageTemplates.userId, userId))
+    .orderBy(asc(pageTemplates.name));
 
   // Liste proprie e condivise con l'utente, con le voci ancora presenti.
   const memberOf = db.select({ id: listMembers.listId }).from(listMembers).where(eq(listMembers.userId, userId));
@@ -218,6 +225,7 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
   await zip.addFile('dati/luoghi.json', json(userPlaces));
   await zip.addFile('dati/calendari.json', json(feeds));
   await zip.addFile('dati/impostazioni.json', json(settingsOut));
+  await zip.addFile('dati/modelli.json', json(templates));
   const counts = {
     pages: pages.length,
     photos: photos.length - missing.length,

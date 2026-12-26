@@ -255,6 +255,43 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(admin, 'GET', `/api/pages/${DAY}/versions/00000000-0000-0000-0000-000000000000`)).statusCode).toBe(404);
   });
 
+  it('modelli di pagina: personali, puliti da id di riga e schizzi, nell\'esportazione', async () => {
+    const content = {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 2, blockId: 'x1' }, content: [{ type: 'text', text: 'Settimana {settimana}' }] },
+        { type: 'sketch', attrs: { sketchId: '00000000-0000-0000-0000-000000000001' } },
+        P('Obiettivi', 'x2'),
+      ],
+    };
+    const created = await call(admin, 'POST', '/api/templates', { name: '  Piano  ', contentJson: content, weekdays: [3, 1, 1] });
+    expect(created.statusCode).toBe(201);
+    const t = created.json().template;
+    expect(t.name).toBe('Piano');
+    expect(t.weekdays).toEqual([1, 3]);
+    expect(JSON.stringify(t.contentJson)).not.toMatch(/blockId|sketch/);
+    expect(t.contentJson.content).toHaveLength(2);
+
+    expect((await call(admin, 'POST', '/api/templates', { name: '', contentJson: content })).statusCode).toBe(400);
+    expect((await call(admin, 'POST', '/api/templates', { name: 'x', contentJson: content, weekdays: [8] })).statusCode).toBe(400);
+    expect((await call(admin, 'POST', '/api/templates', { name: 'x', contentJson: { type: 'paragraph' } })).statusCode).toBe(400);
+
+    const patched = await call(admin, 'PATCH', `/api/templates/${t.id}`, { name: 'Piano della settimana', weekdays: [] });
+    expect(patched.json().template).toMatchObject({ name: 'Piano della settimana', weekdays: [] });
+
+    // Ognuno vede e modifica solo i propri.
+    expect((await call(anna, 'GET', '/api/templates')).json().templates).toEqual([]);
+    expect((await call(anna, 'PATCH', `/api/templates/${t.id}`, { name: 'mio' })).statusCode).toBe(404);
+    expect((await call(anna, 'DELETE', `/api/templates/${t.id}`)).statusCode).toBe(404);
+    expect((await call(admin, 'GET', '/api/templates')).json().templates.map((x: { name: string }) => x.name)).toEqual(['Piano della settimana']);
+
+    const zip = readZip((await call(admin, 'GET', '/api/export')).rawPayload);
+    expect(JSON.parse(zip.get('dati/modelli.json')!.toString())[0].name).toBe('Piano della settimana');
+
+    expect((await call(admin, 'DELETE', `/api/templates/${t.id}`)).statusCode).toBe(200);
+    expect((await call(admin, 'GET', '/api/templates')).json().templates).toEqual([]);
+  });
+
   it('tempo reale: avvisi agli altri dispositivi e ai membri delle liste, chiusura al logout', async () => {
     await app.listen({ port: 0, host: '127.0.0.1' });
     const { port } = app.server.address() as import('node:net').AddressInfo;

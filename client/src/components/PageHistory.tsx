@@ -225,7 +225,7 @@ export function PageHistory({ date, onClose, onRestore }: { date: string; onClos
                             role="tab"
                             aria-selected={tab === t}
                             onClick={() => setTab(t)}
-                            className={`px-2.5 py-1 rounded-md text-xs ${tab === t ? 'bg-accent text-paper' : 'text-ink-soft hover:text-ink'}`}
+                            className={`px-2.5 py-1 rounded-md text-xs ${tab === t ? 'bg-accent text-[var(--accent-ink)]' : 'text-ink-soft hover:text-ink'}`}
                           >
                             {t === 'diff' ? 'Cosa è cambiato' : 'Versione completa'}
                           </button>

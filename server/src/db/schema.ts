@@ -14,6 +14,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -103,6 +104,18 @@ export const pageVersions = pgTable('page_versions', {
   /** auto | deletion | restore */
   reason: text('reason').notNull().default('auto'),
   createdAt: createdAt(),
+});
+
+/** Modelli di pagina personali: vedi routes/templates.ts. */
+export const pageTemplates = pgTable('page_templates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  contentJson: jsonb('content_json').notNull(),
+  /** 1 = lunedì … 7 = domenica: giorni in cui proporlo sulla pagina vuota. */
+  weekdays: smallint('weekdays').array().notNull().default(sql`'{}'`),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 // 4. Collegamenti tra date ---------------------------------------------------
