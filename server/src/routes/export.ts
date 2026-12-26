@@ -13,6 +13,7 @@ import {
   dailyTasks,
   recurringTasks,
   savedLinks,
+  savedSearches,
   listItems,
   listMembers,
   lists,
@@ -175,6 +176,11 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
     .from(savedLinks)
     .where(eq(savedLinks.userId, userId))
     .orderBy(asc(savedLinks.savedAt));
+  const searches = await db
+    .select({ name: savedSearches.name, query: savedSearches.query, period: savedSearches.period, from: savedSearches.fromDate, to: savedSearches.toDate, kinds: savedSearches.kinds })
+    .from(savedSearches)
+    .where(eq(savedSearches.userId, userId))
+    .orderBy(asc(savedSearches.name));
 
   // Liste proprie e condivise con l'utente, con le voci ancora presenti.
   const memberOf = db.select({ id: listMembers.listId }).from(listMembers).where(eq(listMembers.userId, userId));
@@ -260,6 +266,7 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
   await zip.addFile('dati/modelli.json', json(templates));
   await zip.addFile('dati/ricorrenti.json', json(recurring));
   await zip.addFile('dati/link.json', json(links));
+  await zip.addFile('dati/ricerche.json', json(searches));
   const counts = {
     pages: pages.length,
     photos: photos.length - missing.length,

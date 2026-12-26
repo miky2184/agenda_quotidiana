@@ -644,6 +644,59 @@ describe.skipIf(!DB_URL)('API', () => {
     for (const id of [early.id, secret.id]) await call(admin, 'DELETE', `/api/links/${id}`);
   });
 
+  it('ricerca con filtri: periodo, tipi, link salvati e ricerche salvate', async () => {
+    const put = (date: string, text: string) =>
+      call(anna, 'PUT', `/api/pages/${date}`, { contentJson: doc(P(text, `s-${date}`)) });
+    expect((await put('2025-03-10', 'Gita al lago di Como con @luca #viaggi')).statusCode).toBe(200);
+    expect((await put('2026-06-02', 'Di nuovo al lago, stavolta Garda #viaggi')).statusCode).toBe(200);
+    await call(anna, 'POST', '/api/links', { url: 'http://127.0.0.1:9/lago-di-garda', note: 'sentieri sul lago #viaggi' });
+    const search = async (qs: string) => {
+      const r = await call(anna, 'GET', `/api/search?${qs}`);
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json() as { pages: { date: string }[]; links: { url: string; note: string }[]; tasks: unknown[]; photos: unknown[] };
+    };
+
+    let r = await search('q=lago');
+    expect(r.pages.map((p) => p.date)).toEqual(expect.arrayContaining(['2025-03-10', '2026-06-02']));
+    expect(r.links.map((l) => l.url)).toEqual(['http://127.0.0.1:9/lago-di-garda']);
+    // Periodo: solo il 2026. Tipi: solo i link.
+    r = await search('q=lago&from=2026-01-01&to=2026-12-31');
+    expect(r.pages.map((p) => p.date)).toEqual(['2026-06-02']);
+    r = await search('q=lago&in=links');
+    expect(r.pages).toEqual([]);
+    expect(r.links).toHaveLength(1);
+    // Link: tutte le parole, anche in campi diversi (indirizzo + nota).
+    expect((await search(`q=${encodeURIComponent('garda sentieri')}&in=links`)).links).toHaveLength(1);
+    expect((await search(`q=${encodeURIComponent('garda montagna')}&in=links`)).links).toEqual([]);
+    // Solo filtri: #tag (pagine e link), @persona (niente link), solo periodo.
+    r = await search(`q=${encodeURIComponent('#viaggi')}`);
+    expect(r.pages).toHaveLength(2);
+    expect(r.links).toHaveLength(1);
+    r = await search(`q=${encodeURIComponent('@luca')}`);
+    expect(r.pages.map((p) => p.date)).toEqual(['2025-03-10']);
+    expect(r.links).toEqual([]);
+    r = await search('from=2025-03-01&to=2025-03-31&in=pages');
+    expect(r.pages.map((p) => p.date)).toEqual(['2025-03-10']);
+    expect((await call(anna, 'GET', '/api/search?q=lago&from=2026-13-01')).statusCode).toBe(400);
+    // Separazione: un altro familiare non trova niente.
+    const other = (await call(admin, 'GET', '/api/search?q=lago')).json();
+    expect([...other.pages, ...other.links].some((x: { date?: string; url?: string }) => x.url?.includes('garda') || x.date === '2025-03-10')).toBe(false);
+
+    // Ricerche salvate.
+    expect((await call(anna, 'POST', '/api/searches', { name: 'Vuota', query: '  ' })).statusCode).toBe(400);
+    expect((await call(anna, 'POST', '/api/searches', { name: 'X', period: 'custom' })).statusCode).toBe(400);
+    const saved = await call(anna, 'POST', '/api/searches', { name: 'Viaggi recenti', query: '#viaggi lago', period: 'custom', from: '2026-01-01', kinds: ['links', 'pages', 'pages'] });
+    expect(saved.statusCode).toBe(201);
+    expect(saved.json().search).toMatchObject({ name: 'Viaggi recenti', query: '#viaggi lago', period: 'custom', from: '2026-01-01', to: null, kinds: ['pages', 'links'] });
+    const rel = await call(anna, 'POST', '/api/searches', { name: 'Ultimo mese', query: 'lago', period: '30d', from: '2020-01-01' });
+    expect(rel.json().search).toMatchObject({ period: '30d', from: null });
+    expect((await call(anna, 'GET', '/api/searches')).json().searches.map((s: { name: string }) => s.name)).toEqual(['Ultimo mese', 'Viaggi recenti']);
+    expect((await call(admin, 'GET', '/api/searches')).json().searches).toEqual([]);
+    expect((await call(admin, 'DELETE', `/api/searches/${rel.json().search.id}`)).statusCode).toBe(404);
+    expect((await call(anna, 'DELETE', `/api/searches/${rel.json().search.id}`)).statusCode).toBe(200);
+    expect((await call(anna, 'GET', '/api/searches')).json().searches).toHaveLength(1);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

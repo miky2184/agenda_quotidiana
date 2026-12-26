@@ -210,6 +210,19 @@ export const apiTokens = pgTable('api_tokens', {
   createdAt: createdAt(),
 });
 
+/** Ricerche salvate: testo, periodo (relativo o due date) e tipi di risultato. */
+export const savedSearches = pgTable('saved_searches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  query: text('query').notNull().default(''),
+  period: text('period', { enum: ['all', '7d', '30d', '365d', 'year', 'custom'] }).notNull().default('all'),
+  fromDate: date('from_date'),
+  toDate: date('to_date'),
+  kinds: text('kinds').array().notNull().default(sql`'{}'`),
+  createdAt: createdAt(),
+});
+
 // 6. Push & Promemoria -------------------------------------------------------
 export const pushSubscriptions = pgTable('push_subscriptions', {
   id: uuid('id').primaryKey().defaultRandom(),
