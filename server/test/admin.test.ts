@@ -55,6 +55,13 @@ describe('foto orfane', () => {
     ]);
   });
 
+  it('età minima zero: anche un file con orario di poco nel futuro (stesso millisecondo)', async () => {
+    await write('photos/u1/appena.jpg', 5);
+    const { mtimeMs } = await fs.stat(path.join(root, 'photos', 'u1', 'appena.jpg'));
+    expect(await findOrphanPhotos(root, new Set(), 0, Math.floor(mtimeMs) - 1)).toEqual([{ rel: 'photos/u1/appena.jpg', bytes: 5 }]);
+    expect(await findOrphanPhotos(root, new Set(), 1000, Math.floor(mtimeMs) - 1)).toEqual([]);
+  });
+
   it('senza cartella photos: nessuna', async () => {
     expect(await findOrphanPhotos(root, new Set())).toEqual([]);
   });
