@@ -113,7 +113,7 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | PATCH/DELETE | `/api/reminders/:id` | modifica (con `triggerAt` si ripianifica da capo), sospensione, eliminazione |
 | GET | `/api/push/key` · `/api/push/devices` | chiave pubblica VAPID / dispositivi abilitati |
 | POST | `/api/push/subscribe` · `/api/push/unsubscribe` · `/api/push/test` | abilita / disabilita questo dispositivo, notifica di prova |
-| GET/PATCH | `/api/settings/notifications` | canale di riserva (il token Telegram non torna mai al client) |
+| GET/PATCH | `/api/settings/notifications` | canale di riserva (il token Telegram non torna mai al client) e avvisi automatici `{dueDigestTime: "HH:MM" \| null, notifyLists}` |
 | POST | `/api/settings/notifications/test` | prova Telegram o email |
 | GET | `/api/print/days?from=&to=&events=&tasks=&photos=&skipEmpty=` | giorni da stampare (max 366), già senza righe private |
 | GET | `/api/search?q=&from=&to=&in=` | ricerca: parole (prefissi e refusi) + filtri `#tag` / `@persona` nella stessa query; periodo `from`/`to` (`AAAA-MM-GG`, inclusi) e tipi `in=pages,tasks,photos,links`; senza parole bastano i filtri (appunti e link) |
@@ -131,6 +131,7 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET/POST | `/api/lists` | liste dell'utente (membri, tag personale, voci da prendere) / nuova lista `{name, icon?}` |
 | GET/PATCH/DELETE | `/api/lists/:id` | lista con le voci / rinomina o cambia icona / elimina (solo chi l'ha creata) |
 | PUT | `/api/lists/:id/members` · `/api/lists/:id/tag` · POST `/api/lists/:id/leave` | condivisione `{userIds}` / tag personale `{tag}` / lascia la lista |
+| PUT | `/api/lists/:id/muted` | `{muted}`: niente notifiche per le voci aggiunte dagli altri a questa lista |
 | POST | `/api/lists/:id/items` · `/api/lists/:id/clear-checked` | nuova voce `{title, quantity?, note?}` / svuota i presi |
 | PATCH/DELETE | `/api/lists/:id/items/:itemId` | modifica o spunta / elimina |
 | GET | `/api/places` · POST `/api/places` | luoghi memorizzati (giorni, ultima volta) / memorizza un luogo scelto `{name, address?, category?, lat?, lon?, sourceRef?}` |
@@ -291,6 +292,9 @@ I luoghi sono personali: ogni utente vede solo i propri. Le ricerche partono dal
 - **Attivazione**: *Impostazioni → Notifiche → Attiva le notifiche*, su ogni dispositivo (consenso esplicito). Su iPhone/iPad serve l'app installata sulla schermata Home (iOS 16.4+).
 - **Invio**: un cron ogni minuto invia i promemoria scaduti e calcola il successivo alla stessa ora locale (`APP_TIMEZONE`), anche al cambio dell'ora legale; "ogni mese il 31" cade l'ultimo giorno dei mesi corti. Se il server resta spento, al riavvio arriva una sola notifica e le occorrenze perse contano nel *per N volte*. Un promemoria legato a un'attività già completata non viene inviato.
 - **Riserva**: Telegram (token del bot da @BotFather + chat ID) e/o email (richiede `SMTP_*` sul server). Si usa per i promemoria *importanti* e quando nessun dispositivo riceve la push.
+- **Scadenze del giorno**: ogni mattina (alle 08:00, o all'ora scelta in *Impostazioni → Notifiche → Avvisi automatici*, o spento) una notifica con le attività che scadono oggi o sono già scadute; toccandola si apre il giorno. Niente notifica se non c'è niente in scadenza, mai due nello stesso giorno; se l'ora scelta è già passata si parte da domani. Senza dispositivi push usa il canale di riserva.
+- **Liste condivise**: quando un familiare aggiunge voci a una lista condivisa (a mano, dagli appunti con il #tag della lista o da un link salvato), gli altri membri ricevono una notifica sola dopo un minuto di calma (al massimo cinque): «Anna ha aggiunto latte, pane e uova». Le voci già spuntate o tolte nel frattempo non contano, e una frase corretta negli appunti non riavvisa. Si spengono per tutte le liste nelle impostazioni o per una lista sola dalle sue impostazioni.
+- La migrazione `0014` aggiunge le preferenze degli avvisi e il silenzio per lista: parte da sola all'avvio, e il primo riepilogo arriva la mattina dopo il deploy.
 - **Chiavi VAPID**: generate al primo avvio in `UPLOADS_DIR/.vapid.json` (o da `VAPID_*`). Vanno conservate: cambiarle obbliga a riattivare le notifiche su ogni dispositivo.
 
 ## Stampa

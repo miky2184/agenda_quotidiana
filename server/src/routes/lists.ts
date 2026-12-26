@@ -8,6 +8,7 @@ import type { PMNode } from '../lib/extract.js';
 import { getUserTags, normalizeTagName, TAG_NAME_RE } from '../lib/userTags.js';
 import { listMemberIds, syncLinkListItems, syncListItems } from '../services/lists.js';
 import { originOf, publish } from '../services/live.js';
+import { noteListAdditions } from '../services/notifications.js';
 
 /**
  * Liste condivise (spesa, desideri…): non appartengono a un giorno.
@@ -70,10 +71,11 @@ async function listSummaries(userId: string, listId?: string) {
     icon: string;
     owner_id: string;
     my_tag: string | null;
+    muted: boolean;
     open_count: number;
     members: { id: string; displayName: string }[];
   }>(sql`
-    SELECT l.id, l.name, l.icon, l.owner_id, m.tag AS my_tag,
+    SELECT l.id, l.name, l.icon, l.owner_id, m.tag AS my_tag, m.muted,
            (SELECT count(*)::int FROM list_items i WHERE i.list_id = l.id AND NOT i.is_checked AND NOT i.removed) AS open_count,
            (SELECT coalesce(json_agg(json_build_object('id', u.id, 'displayName', u.display_name) ORDER BY mm.created_at), '[]'::json)
               FROM list_members mm JOIN users u ON u.id = mm.user_id WHERE mm.list_id = l.id) AS members
@@ -87,6 +89,7 @@ async function listSummaries(userId: string, listId?: string) {
     ownerId: r.owner_id,
     isOwner: r.owner_id === userId,
     myTag: r.my_tag,
+    muted: r.muted,
     openCount: r.open_count,
     members: r.members,
   }));
@@ -179,6 +182,19 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Con chi è condivisa (il proprietario resta sempre). */
+  /** Notifiche delle voci aggiunte dagli altri: per ognuno e per lista. */
+  app.put<{ Params: { id: string } }>('/api/lists/:id/muted', { preHandler: requireAuth }, async (req, reply) => {
+    const parsed = z.object({ muted: z.boolean() }).strict().safeParse(req.body);
+    if (!parsed.success || !uuid.safeParse(req.params.id).success) return reply.code(400).send({ error: 'Richiesta non valida' });
+    const rows = await db
+      .update(listMembers)
+      .set({ muted: parsed.data.muted })
+      .where(and(eq(listMembers.listId, req.params.id), eq(listMembers.userId, req.user!.id)))
+      .returning({ muted: listMembers.muted });
+    if (!rows.length) return notFound(reply);
+    return { muted: rows[0]!.muted };
+  });
+
   app.put<{ Params: { id: string } }>('/api/lists/:id/members', { preHandler: requireAuth }, async (req, reply) => {
     const parsed = membersSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Richiesta non valida' });
@@ -273,6 +289,7 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
         position: sql`(SELECT coalesce(max(position), 0) + 1 FROM list_items WHERE list_id = ${req.params.id})`,
       })
       .returning(itemColumns);
+    noteListAdditions(req.params.id, userId, [item!.id], req.log);
     return reply.code(201).send({ item });
   });
 

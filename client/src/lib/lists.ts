@@ -17,6 +17,8 @@ export interface ListSummary {
   myTag: string | null;
   openCount: number;
   members: ListMember[];
+  /** Niente notifiche quando gli altri aggiungono voci. */
+  muted?: boolean;
 }
 
 export interface ListItem {
@@ -53,6 +55,7 @@ export const listsApi = {
   remove: (id: string) => api(base(id), { method: 'DELETE' }),
   leave: (id: string) => api(`${base(id)}/leave`, { method: 'POST', body: {} }),
   setMembers: (id: string, userIds: string[]) => api<{ list: ListSummary }>(`${base(id)}/members`, { method: 'PUT', body: { userIds } }),
+  setMuted: (id: string, muted: boolean) => api<{ muted: boolean }>(`${base(id)}/muted`, { method: 'PUT', body: { muted } }),
   setTag: (id: string, tag: string | null) => api<ListDetail>(`${base(id)}/tag`, { method: 'PUT', body: { tag } }),
   addItem: (id: string, item: { title: string; quantity?: string; note?: string }) => api<{ item: ListItem }>(`${base(id)}/items`, { body: item }),
   updateItem: (id: string, itemId: string, patch: Partial<Pick<ListItem, 'title' | 'quantity' | 'note' | 'isChecked'>>) =>

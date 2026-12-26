@@ -28,7 +28,7 @@ export const reminderColumns = {
 type Due = typeof reminders.$inferSelect & { taskCompleted: boolean | null };
 
 /** Canale di riserva: Telegram e/o email, se configurati dall'utente. */
-async function sendFallback(userId: string, text: string, log: FastifyBaseLogger): Promise<boolean> {
+export async function sendFallback(userId: string, text: string, log: FastifyBaseLogger): Promise<boolean> {
   const [s] = await db
     .select({ token: userSettings.telegramBotToken, chat: userSettings.telegramChatId, email: userSettings.notifyEmail })
     .from(userSettings)
