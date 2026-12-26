@@ -5,6 +5,7 @@ import type { PMNode } from '../lib/extract.js';
 import { extractTodoBlocks } from '../lib/todo.js';
 import { hasTag } from '../lib/userTags.js';
 import { withoutTag } from '../lib/links.js';
+import { noteListAdditions } from './notifications.js';
 
 type Tx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -34,6 +35,7 @@ export async function syncListItems(
 ): Promise<string[]> {
   const links = await listTagsOf(tx, userId, only);
   const changed = new Set<string>();
+  const added: { listId: string; id: string }[] = [];
   for (const { listId, tag } of links) {
     const blocks = extractTodoBlocks(doc, [tag]).filter((b) => !hasTag(b.title, privateTags));
     for (const b of blocks) {
@@ -50,8 +52,9 @@ export async function syncListItems(
           removed = false,
           updated_at = now()
         WHERE list_items.source_text IS DISTINCT FROM EXCLUDED.source_text
-        RETURNING 1`);
+        RETURNING id, (xmax = 0) AS inserted`);
       if ([...up].length) changed.add(listId);
+      if (!only) added.push(...[...up].filter((r) => r.inserted).map((r) => ({ listId, id: r.id as string })));
     }
     const keep = blocks.map((b) => b.blockId);
     const gone = await tx.execute(sql`
@@ -62,6 +65,7 @@ export async function syncListItems(
       RETURNING 1`);
     if ([...gone].length) changed.add(listId);
   }
+  notifyAdded(userId, added);
   return [...changed];
 }
 
@@ -91,6 +95,7 @@ export async function syncLinkListItems(tx: Tx, userId: string, link: LinkForLis
   const isPrivate = link.tags.some((t) => privateTags.includes(t));
   const title = linkItemTitle(link);
   const changed = new Set<string>();
+  const added: { listId: string; id: string }[] = [];
   for (const { listId, tag } of links) {
     if (!isPrivate && link.tags.includes(tag)) {
       // Come per le righe degli appunti, il #tag della lista non serve nella voce.
@@ -110,8 +115,9 @@ export async function syncLinkListItems(tx: Tx, userId: string, link: LinkForLis
           removed = false,
           updated_at = now()
         WHERE list_items.source_text IS DISTINCT FROM EXCLUDED.source_text
-        RETURNING 1`);
+        RETURNING id, (xmax = 0) AS inserted`);
       if ([...up].length) changed.add(listId);
+      if (!only) added.push(...[...up].filter((r) => r.inserted).map((r) => ({ listId, id: r.id as string })));
     } else {
       const gone = await tx.execute(sql`
         DELETE FROM list_items
@@ -120,6 +126,7 @@ export async function syncLinkListItems(tx: Tx, userId: string, link: LinkForLis
       if ([...gone].length) changed.add(listId);
     }
   }
+  notifyAdded(userId, added);
   return [...changed];
 }
 
@@ -134,6 +141,17 @@ export async function dropLinkListItems(tx: Tx, linkId: string): Promise<string[
 export async function listMemberIds(listId: string, tx: Tx = db): Promise<string[]> {
   const rows = await tx.select({ userId: listMembers.userId }).from(listMembers).where(eq(listMembers.listId, listId));
   return rows.map((r) => r.userId);
+}
+
+/**
+ * Voci nate da righe degli appunti o da link con il #tag della lista: avvisano gli altri membri come
+ * quelle scritte a mano. Non i recuperi (`only`, quando si collega un tag): sono righe già vecchie.
+ * L'avviso parte dopo un minuto e rilegge le voci, quindi una transazione annullata non avvisa di niente.
+ */
+function notifyAdded(userId: string, added: { listId: string; id: string }[]): void {
+  const byList = new Map<string, string[]>();
+  for (const a of added) byList.set(a.listId, [...(byList.get(a.listId) ?? []), a.id]);
+  for (const [listId, ids] of byList) noteListAdditions(listId, userId, ids);
 }
 
 /** Letterale array di Postgres (valori già validati: id di blocco). */

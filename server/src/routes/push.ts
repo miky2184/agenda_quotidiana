@@ -6,6 +6,7 @@ import { pushSubscriptions, userSettings } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { getVapidPublicKey, sendToUser } from '../services/push.js';
 import { assertPublic, UnsafeUrlError } from '../lib/safeFetch.js';
+import { sentOnAfterChange } from '../services/notifications.js';
 import { sendEmail, sendTelegram, smtpConfigured, TELEGRAM_CHAT_RE, TELEGRAM_TOKEN_RE } from '../services/fallback.js';
 
 const subscribeSchema = z.object({
@@ -19,6 +20,8 @@ const notifyPatch = z
     telegramBotToken: z.string().trim().regex(TELEGRAM_TOKEN_RE, 'Token del bot non valido').nullable(),
     telegramChatId: z.string().trim().regex(TELEGRAM_CHAT_RE, 'Chat ID non valido').nullable(),
     notifyEmail: z.email('Email non valida').max(200).nullable(),
+    dueDigestTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ora non valida').nullable(),
+    notifyLists: z.boolean(),
   })
   .partial()
   .strict();
@@ -26,10 +29,19 @@ const notifyPatch = z
 /** Stato dei canali di notifica (il token Telegram non torna mai al client). */
 async function notifyState(userId: string) {
   const [s] = await db
-    .select({ token: userSettings.telegramBotToken, chat: userSettings.telegramChatId, email: userSettings.notifyEmail })
+    .select({
+      token: userSettings.telegramBotToken,
+      chat: userSettings.telegramChatId,
+      email: userSettings.notifyEmail,
+      digest: userSettings.dueDigestTime,
+      lists: userSettings.notifyLists,
+    })
     .from(userSettings)
     .where(eq(userSettings.userId, userId));
   return {
+    // Senza riga valgono i predefiniti della tabella: riepilogo alle 08:00, liste attive.
+    dueDigestTime: s ? s.digest : '08:00',
+    notifyLists: s?.lists ?? true,
     telegramConfigured: Boolean(s?.token),
     telegramChatId: s?.chat ?? null,
     notifyEmail: s?.email ?? null,
@@ -102,6 +114,10 @@ export async function pushRoutes(app: FastifyInstance): Promise<void> {
         ...(d.telegramBotToken !== undefined && { telegramBotToken: d.telegramBotToken }),
         ...(d.telegramChatId !== undefined && { telegramChatId: d.telegramChatId }),
         ...(d.notifyEmail !== undefined && { notifyEmail: d.notifyEmail }),
+        ...(d.dueDigestTime !== undefined && { dueDigestTime: d.dueDigestTime }),
+        // Ora già passata oggi: si parte da domani (niente riepilogo a sorpresa appena salvato).
+        ...(d.dueDigestTime && sentOnAfterChange(d.dueDigestTime) && { dueDigestSentOn: sentOnAfterChange(d.dueDigestTime) }),
+        ...(d.notifyLists !== undefined && { notifyLists: d.notifyLists }),
       })
       .where(eq(userSettings.userId, userId));
     return notifyState(userId);

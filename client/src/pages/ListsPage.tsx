@@ -624,6 +624,25 @@ function ListSettings({
         {saved === 'members' && <p className="text-xs text-emerald-700">Condivisione aggiornata</p>}
       </div>
 
+      {list.members.length > 1 && (
+        <label className="flex items-start gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            className="task-check mt-0.5"
+            checked={!list.muted}
+            disabled={!online}
+            onChange={(e) => {
+              const muted = !e.target.checked;
+              void act('muted', async () => onChange({ list: { ...list, muted: (await listsApi.setMuted(list.id, muted)).muted } }));
+            }}
+          />
+          <span>
+            Avvisami quando gli altri aggiungono voci
+            <span className="block text-xs text-ink-soft">Una notifica sola per più voci aggiunte di fila. Si spengono per tutte le liste in Impostazioni → Notifiche.</span>
+          </span>
+        </label>
+      )}
+
       <form
         className="space-y-2"
         onSubmit={(e) => {

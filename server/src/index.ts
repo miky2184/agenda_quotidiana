@@ -9,6 +9,7 @@ import { buildApp } from './app.js';
 import { syncAllFeeds } from './services/calendar.js';
 import { initPush } from './services/push.js';
 import { processDueReminders } from './services/reminders.js';
+import { flushListNotifications, processDueDigests } from './services/notifications.js';
 import { kickOcr } from './services/ocr.js';
 import { purgeOrphanSketches } from './routes/sketches.js';
 import { initAi, kickAiIndex } from './services/aiIndex.js';
@@ -34,6 +35,9 @@ setTimeout(syncFeeds, 10_000).unref();
 // Promemoria: ogni minuto invia quelli scaduti e pianifica la ricorrenza successiva.
 cron.schedule('* * * * *', () => void processDueReminders(app.log).catch((e) => app.log.error(e)), { noOverlap: true });
 
+// Riepilogo mattutino delle scadenze, all'ora scelta da ognuno (controllo ogni minuto).
+cron.schedule('* * * * *', () => void processDueDigests(app.log).catch((e) => app.log.error(e)), { noOverlap: true });
+
 // OCR delle foto: riprende quelle rimaste in coda (riavvio) e ricontrolla ogni 10 minuti.
 setTimeout(() => kickOcr(app.log), 5_000).unref();
 cron.schedule('*/10 * * * *', () => kickOcr(app.log), { noOverlap: true });
@@ -51,6 +55,8 @@ app.log.info(`Agenda Quotidiana in ascolto su ${config.host}:${config.port} — 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, async () => {
     await app.close();
+    // Le voci aggiunte nell'ultimo minuto avvisano subito invece di perdersi col riavvio.
+    await flushListNotifications().catch(() => 0);
     await sql.end({ timeout: 5 });
     process.exit(0);
   });

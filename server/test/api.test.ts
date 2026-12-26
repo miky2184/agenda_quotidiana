@@ -697,6 +697,101 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(anna, 'GET', '/api/searches')).json().searches).toHaveLength(1);
   });
 
+  it('avvisi automatici: scadenze del mattino e voci aggiunte alle liste', async () => {
+    const { setSenderForTests, processDueDigests, flushListNotifications } = await import('../src/services/notifications.js');
+    const { localClock } = await import('../src/services/notifications.js');
+    const sent: { userId: string; title: string; body: string; url: string }[] = [];
+    const fallbacks: string[] = [];
+    setSenderForTests(
+      async (userId, p) => {
+        sent.push({ userId, title: p.title, body: p.body, url: p.url });
+        return 1;
+      },
+      async (_u, text) => {
+        fallbacks.push(text);
+        return true;
+      },
+    );
+    try {
+      await flushListNotifications(); // avvisi in attesa dai test precedenti
+      sent.length = 0;
+      const family = (await call(admin, 'GET', '/api/family')).json().users as { id: string; displayName: string }[];
+      const annaId = family.find((u) => u.displayName === 'Anna')!.id;
+      const adminId = family.find((u) => u.displayName === 'Miky')!.id;
+
+      // Preferenze: predefinite (08:00, liste attive), validazione, ora già passata → da domani.
+      const st = (await call(anna, 'GET', '/api/settings/notifications')).json();
+      expect(st).toMatchObject({ dueDigestTime: '08:00', notifyLists: true });
+      expect((await call(anna, 'PATCH', '/api/settings/notifications', { dueDigestTime: '25:00' })).statusCode).toBe(400);
+      expect((await call(anna, 'PATCH', '/api/settings/notifications', { dueDigestTime: null })).json().dueDigestTime).toBeNull();
+
+      // Scadenze: Anna aggiunge un'attività che scade oggi.
+      const { today } = localClock(new Date());
+      await call(anna, 'POST', '/api/tasks', { date: today, title: 'pagare il bollo', dueDate: today });
+      // Spento: niente. Poi alle 00:00 (sempre "passata"): il salvataggio la segna già inviata oggi.
+      await processDueDigests(app.log);
+      expect(sent.filter((x) => x.userId === annaId)).toEqual([]);
+      await call(anna, 'PATCH', '/api/settings/notifications', { dueDigestTime: '00:00' });
+      await processDueDigests(app.log);
+      expect(sent.filter((x) => x.userId === annaId)).toEqual([]);
+      // Il giorno dopo (simulato rimettendo la data a ieri) parte, una volta sola.
+      const { sql } = await import('../src/db/client.js');
+      await sql`UPDATE user_settings SET due_digest_sent_on = current_date - 30`;
+      await processDueDigests(app.log);
+      await processDueDigests(app.log);
+      const mine = sent.filter((x) => x.userId === annaId);
+      expect(mine).toHaveLength(1);
+      expect(mine[0]!.url).toBe(`/day/${today}`);
+      expect(mine[0]!.title).toMatch(/oggi/);
+      expect(mine[0]!.body.startsWith('pagare il bollo')).toBe(true);
+      // Miky (08:00 predefinito, nessuna scadenza aperta o comunque al massimo una notifica).
+      expect(sent.filter((x) => x.userId === adminId).length).toBeLessThanOrEqual(1);
+      await call(anna, 'PATCH', '/api/settings/notifications', { dueDigestTime: '08:00' });
+
+      // Liste: Miky aggiunge tre voci (una a mano tolta subito) → Anna riceve una notifica sola.
+      sent.length = 0;
+      const list = (await call(admin, 'POST', '/api/lists', { name: 'Spesa avvisi' })).json().list as { id: string };
+      await call(admin, 'PUT', `/api/lists/${list.id}/members`, { userIds: [annaId] });
+      for (const title of ['latte', 'pane', 'errore']) await call(admin, 'POST', `/api/lists/${list.id}/items`, { title });
+      const items = (await call(admin, 'GET', `/api/lists/${list.id}`)).json().items as { id: string; title: string }[];
+      await call(admin, 'DELETE', `/api/lists/${list.id}/items/${items.find((i) => i.title === 'errore')!.id}`);
+      await flushListNotifications();
+      expect(sent).toEqual([{ userId: annaId, title: '🛒 Spesa avvisi', body: 'Miky ha aggiunto latte e pane', url: `/lists/${list.id}` }]);
+
+      // Righe degli appunti con il #tag della lista: avvisano anche loro (una volta, non a ogni modifica).
+      sent.length = 0;
+      await call(admin, 'PUT', `/api/lists/${list.id}/tag`, { tag: 'spesa' });
+      await call(admin, 'PUT', `/api/pages/${today}`, { contentJson: doc(P('uova #spesa', 'sp-1')) });
+      await call(admin, 'PUT', `/api/pages/${today}`, { contentJson: doc(P('uova bio #spesa', 'sp-1')) });
+      await flushListNotifications();
+      expect(sent.map((x) => x.body)).toEqual(['Miky ha aggiunto uova bio']);
+
+      // Chi aggiunge non riceve niente; lista silenziata o avvisi liste spenti: niente.
+      sent.length = 0;
+      await call(anna, 'POST', `/api/lists/${list.id}/items`, { title: 'caffè' });
+      await flushListNotifications();
+      expect(sent.map((x) => x.userId)).toEqual([adminId]);
+      sent.length = 0;
+      expect((await call(anna, 'PUT', `/api/lists/${list.id}/muted`, { muted: true })).json()).toEqual({ muted: true });
+      expect((await call(anna, 'GET', `/api/lists/${list.id}`)).json().list.muted).toBe(true);
+      await call(admin, 'POST', `/api/lists/${list.id}/items`, { title: 'zucchero' });
+      await flushListNotifications();
+      expect(sent).toEqual([]);
+      await call(anna, 'PUT', `/api/lists/${list.id}/muted`, { muted: false });
+      await call(anna, 'PATCH', '/api/settings/notifications', { notifyLists: false });
+      await call(admin, 'POST', `/api/lists/${list.id}/items`, { title: 'sale' });
+      await flushListNotifications();
+      expect(sent).toEqual([]);
+      await call(anna, 'PATCH', '/api/settings/notifications', { notifyLists: true });
+      // Non membro: 404.
+      const other = (await call(admin, 'POST', '/api/lists', { name: 'Privata' })).json().list as { id: string };
+      expect((await call(anna, 'PUT', `/api/lists/${other.id}/muted`, { muted: true })).statusCode).toBe(404);
+      expect(fallbacks).toEqual([]);
+    } finally {
+      setSenderForTests(null);
+    }
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

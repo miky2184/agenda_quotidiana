@@ -67,6 +67,10 @@ export const userSettings = pgTable('user_settings', {
   telegramBotToken: text('telegram_bot_token'),
   telegramChatId: text('telegram_chat_id'),
   notifyEmail: text('notify_email'),
+  /** Riepilogo mattutino delle scadenze: "HH:MM" nel fuso dell'agenda, NULL = spento. */
+  dueDigestTime: text('due_digest_time').default('08:00'),
+  dueDigestSentOn: date('due_digest_sent_on'),
+  notifyLists: boolean('notify_lists').notNull().default(true),
   todoTags: text('todo_tags').array().notNull().default(sql`'{todo}'`),
   noprintTags: text('noprint_tags').array().notNull().default(sql`'{noprint}'`),
   privateTags: text('private_tags').array().notNull().default(sql`'{privato}'`),
@@ -368,6 +372,8 @@ export const listMembers = pgTable(
     listId: uuid('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     tag: text('tag'),
+    /** Niente notifiche per le voci aggiunte da altri a questa lista. */
+    muted: boolean('muted').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.listId, t.userId] })],

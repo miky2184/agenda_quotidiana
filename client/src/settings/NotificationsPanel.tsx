@@ -15,6 +15,8 @@ interface NotifyState {
   telegramChatId: string | null;
   notifyEmail: string | null;
   smtpAvailable: boolean;
+  dueDigestTime: string | null;
+  notifyLists: boolean;
 }
 
 const fmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -61,6 +63,11 @@ export function NotificationsPanel() {
       setBusy(null);
     }
   };
+
+  const saveAuto = (patch: Partial<Pick<NotifyState, 'dueDigestTime' | 'notifyLists'>>) =>
+    run('auto', async () => {
+      setNotify(await api<NotifyState>('/api/settings/notifications', { method: 'PATCH', body: patch }));
+    });
 
   const thisEnabled = !!thisEndpoint && !!devices?.some((d) => d.endpoint === thisEndpoint);
 
@@ -146,9 +153,58 @@ export function NotificationsPanel() {
         </ul>
       )}
 
+      {notify && (
+        <>
+          <h3 className="mt-6 font-display text-base text-ink">Avvisi automatici</h3>
+          <div className="mt-2 space-y-3">
+            <div className="flex items-start gap-2.5 text-sm">
+              <input
+                id="due-digest"
+                type="checkbox"
+                className="task-check mt-0.5"
+                checked={notify.dueDigestTime !== null}
+                disabled={busy !== null}
+                onChange={(e) => void saveAuto({ dueDigestTime: e.target.checked ? '08:00' : null })}
+              />
+              <span className="flex-1">
+                <label htmlFor="due-digest">Scadenze del giorno</label>
+                {notify.dueDigestTime !== null && (
+                  <>
+                    {' '}alle{' '}
+                    <input
+                      type="time"
+                      className="field !w-auto !py-0.5 !px-1.5 text-sm"
+                      value={notify.dueDigestTime}
+                      onChange={(e) => e.target.value && void saveAuto({ dueDigestTime: e.target.value })}
+                      aria-label="Ora del riepilogo delle scadenze"
+                    />
+                  </>
+                )}
+                <span className="block text-xs text-ink-soft">
+                  Ogni mattina, le attività che scadono oggi o sono già scadute. Se non c’è niente in scadenza, nessuna notifica.
+                </span>
+              </span>
+            </div>
+            <label className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                className="task-check mt-0.5"
+                checked={notify.notifyLists}
+                disabled={busy !== null}
+                onChange={(e) => void saveAuto({ notifyLists: e.target.checked })}
+              />
+              <span>
+                Voci aggiunte alle liste condivise
+                <span className="block text-xs text-ink-soft">Quando un familiare aggiunge voci a una lista che condividete. Si può silenziare anche una lista sola dalle sue impostazioni.</span>
+              </span>
+            </label>
+          </div>
+        </>
+      )}
+
       <h3 className="mt-6 font-display text-base text-ink">Canale di riserva</h3>
       <p className="mt-1 text-sm text-ink-soft">
-        Usato per i promemoria segnati come <em>importanti</em> e quando nessun dispositivo riceve la notifica push.
+        Usato per i promemoria segnati come <em>importanti</em> e, per promemoria e scadenze del giorno, quando nessun dispositivo riceve la notifica push.
       </p>
 
       <div className="mt-3 space-y-2">
