@@ -97,6 +97,8 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET | `/api/export` | archivio ZIP con tutti i dati dell'utente |
 | GET | `/api/dossier` | indice dei `#tag` e delle `@persone` (giorni, ultima citazione) |
 | GET | `/api/dossier/:kind/:name` | fascicolo: `kind` = `tag` o `mention`, solo i paragrafi che li citano (`?print=1`: senza `#noprint` / `#privato`) |
+| GET | `/api/pages/:date/versions` · `/api/pages/:date/versions/:id` | cronologia della pagina: versioni conservate / una versione con le differenze riga per riga rispetto ad ora |
+| POST | `/api/pages/:date/versions/:id/restore` | prima del ripristino conserva la pagina attuale e restituisce il documento scelto (il client lo salva come una modifica) |
 | GET | `/api/pages/:date/memory` | backlink `[[data]]` (*Citata il…*) e *In questo giorno* |
 | GET | `/api/reminders?date=` · `/api/reminders/active` | promemoria attivi di un giorno / di tutta la storia |
 | POST | `/api/reminders` | `{ date, title, blockId \| taskId, triggerAt, recurrenceType, totalOccurrences?, endDate?, critical? }` |
@@ -146,6 +148,15 @@ Dal selettore **Giorno · Settimana · Mese** nell'intestazione (da tablet in su
 - **Mese** (`/month/AAAA-MM`): griglia da lunedì a domenica con le prime voci di ogni giorno; sul telefono pallini colorati. Toccando un giorno lo si vede per intero nel riquadro accanto (sotto, su iPhone); doppio clic apre la pagina.
 - Le righe **#privato** non compaiono nelle anteprime: la panoramica si guarda di sfuggita, anche su un tablet condiviso. Restano visibili nella pagina del giorno.
 - Si sfoglia con le frecce, con **← →** da tastiera (**T** torna a oggi) o con uno swipe; **⌘/Ctrl+P** propone la stampa della settimana o del mese aperti. Offline si vede l'ultima copia salvata sul dispositivo.
+
+## Cronologia della pagina
+
+Dall'icona dell'orologio accanto ad *Appunti* si vedono le versioni precedenti del giorno, con cosa è cambiato rispetto ad ora (righe tolte in rosso, aggiunte in verde) o la versione completa, e si può ripristinarne una.
+
+- Il server conserva com'era la pagina **all'inizio di ogni sessione di scrittura** (al primo salvataggio dopo 10 minuti senza versioni), **prima di una cancellazione consistente** (almeno 80 caratteri e il 30% del testo, al massimo una volta al minuto: protegge anche da un'unione tra dispositivi andata storta) e **prima di ogni ripristino**. Si tengono le ultime 50 versioni di ogni giorno.
+- Il ripristino entra nell'editor come una modifica qualsiasi: si annulla con ⌘Z/Ctrl+Z, e la versione sostituita resta comunque nella cronologia. Se intanto un altro dispositivo ha scritto, le modifiche si uniscono come al solito.
+- Ognuno vede solo la cronologia delle proprie pagine. Serve la connessione; le versioni sono nel database, quindi anche nel backup notturno.
+- La migrazione `0008` crea la tabella `page_versions`: parte da sola all'avvio.
 
 ## Amministrazione
 

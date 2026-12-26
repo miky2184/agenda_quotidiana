@@ -640,3 +640,27 @@ li:nth-child(3n) > .polaroid { transform: rotate(-0.4deg); }
   .print-status { display: none; }
   .update-toast { display: none !important; }
 }
+
+/* ---------------------------------------------------------------
+   Cronologia della pagina: anteprima in sola lettura e differenze
+   --------------------------------------------------------------- */
+.history-doc { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink); word-break: break-word; }
+.history-doc p, .history-doc ul, .history-doc ol, .history-doc pre, .history-doc blockquote { margin: 0; }
+.history-doc h1, .history-doc h2, .history-doc h3 { font-family: var(--font-display); color: var(--accent); font-weight: 600; margin: 0.3em 0 0; }
+.history-doc h1 { font-size: 1.4rem; }
+.history-doc h2 { font-size: 1.2rem; }
+.history-doc h3 { font-size: 1.05rem; font-style: italic; }
+.history-doc ul { list-style: disc; padding-left: 1.4rem; }
+.history-doc ol { list-style: decimal; padding-left: 1.4rem; }
+.history-doc ul.doc-tasks { list-style: none; padding-left: 0; }
+.history-doc ul.doc-tasks > li { display: flex; align-items: baseline; gap: 0.5rem; }
+.history-doc ul.doc-tasks > li > div { min-width: 0; flex: 1; }
+.history-doc ul.doc-tasks > li.is-done > div { text-decoration: line-through; color: var(--ink-soft); }
+.history-doc .doc-box { width: 0.9rem; height: 0.9rem; border-color: var(--ink-soft); border-radius: 3px; font-size: 0.7rem; color: var(--accent); }
+.history-doc blockquote { border-left: 2px solid var(--accent); padding-left: 0.8em; font-style: italic; }
+.history-doc pre { font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; white-space: pre-wrap; }
+.history-doc hr { border: 0; border-top: 1px solid var(--rule); margin: 0.6em 0; }
+.history-doc .doc-sketch { margin: 0.4rem 0; border: 1px dashed var(--rule); border-radius: 8px; line-height: 0; max-width: 28rem; }
+.history-doc .doc-sketch img { width: 100%; height: auto; }
+.diff-del { background: color-mix(in srgb, var(--danger) 14%, transparent); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+.diff-add { background: color-mix(in srgb, #2f8a4d 16%, transparent); }

@@ -93,6 +93,18 @@ export const dailyPages = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.pageDate] })],
 );
 
+/** Versioni precedenti delle pagine (cronologia): vedi services/pageVersions.ts. */
+export const pageVersions = pgTable('page_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  pageDate: date('page_date').notNull(),
+  contentJson: jsonb('content_json').notNull(),
+  contentText: text('content_text').notNull().default(''),
+  /** auto | deletion | restore */
+  reason: text('reason').notNull().default('auto'),
+  createdAt: createdAt(),
+});
+
 // 4. Collegamenti tra date ---------------------------------------------------
 export const pageLinks = pgTable(
   'page_links',

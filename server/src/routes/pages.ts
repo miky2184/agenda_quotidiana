@@ -1,8 +1,8 @@
-import { and, asc, between, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { dailyPages, pageLinks } from '../db/schema.js';
+import { dailyPages, pageLinks, pageVersions } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
 import { extractFromDoc, extractLinks, normalizeToken, type PMNode } from '../lib/extract.js';
@@ -11,6 +11,7 @@ import { getUserTags } from '../lib/userTags.js';
 import { syncTodoTasks, tasksForDate } from '../services/tasks.js';
 import { syncListItems } from '../services/lists.js';
 import { syncPagePlaces } from '../services/places.js';
+import { isEmptyDoc, lineDiff, lockPage, saveVersion, snapshotReason } from '../services/pageVersions.js';
 
 const docSchema = z
   .object({ type: z.literal('doc'), content: z.array(z.unknown()).optional() })
@@ -67,17 +68,24 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
       const userTags = await getUserTags(userId);
       const todoTags = userTags.todo;
       const result = await db.transaction(async (tx) => {
-        if (base !== undefined) {
-          // Lock della riga: due salvataggi contemporanei non possono passare entrambi il controllo.
-          const [cur] = await tx.execute<{ content_json: unknown; updated_at: Date; same: boolean }>(sql`
-            SELECT content_json, updated_at,
-                   ${base === null ? sql`false` : sql`date_trunc('milliseconds', updated_at) = ${base}::timestamptz`} AS same
-            FROM daily_pages WHERE user_id = ${userId} AND page_date = ${date}
-            FOR UPDATE`);
-          if (cur && !cur.same) {
-            const content = cur.content_json && Object.keys(cur.content_json as object).length ? cur.content_json : EMPTY_DOC;
-            return { conflict: true as const, contentJson: content, updatedAt: new Date(cur.updated_at), tasks: await tasksForDate(userId, date, tx) };
-          }
+        // Lock della riga: due salvataggi contemporanei non possono passare entrambi il controllo.
+        const cur = await lockPage(tx, userId, date, { base, doc });
+        if (base !== undefined && cur && !cur.same) {
+          const content = cur.content_json && Object.keys(cur.content_json as object).length ? cur.content_json : EMPTY_DOC;
+          return { conflict: true as const, contentJson: content, updatedAt: new Date(cur.updated_at), tasks: await tasksForDate(userId, date, tx) };
+        }
+        // Cronologia: la versione che sta per essere sostituita, se va conservata.
+        if (cur) {
+          const reason = snapshotReason({
+            prevJson: cur.content_json as PMNode,
+            prevText: cur.content_text,
+            nextText: text,
+            unchanged: cur.unchanged,
+            lastAt: cur.last_at ? new Date(cur.last_at) : null,
+            lastSame: !!cur.last_same,
+            now: new Date(),
+          });
+          if (reason) await saveVersion(tx, userId, date, cur, reason);
         }
         const [row] = await tx
           .insert(dailyPages)
@@ -105,6 +113,75 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(409).send({ error: 'Pagina modificata da un altro dispositivo', contentJson: result.contentJson, updatedAt: result.updatedAt, tasks: result.tasks });
       }
       return { date, tags, mentions, updatedAt: result.updatedAt, tasks: result.tasks };
+    },
+  );
+
+  /** Cronologia: versioni precedenti della pagina, dalla più recente (solo le proprie). */
+  app.get<{ Params: { date: string } }>('/api/pages/:date/versions', { preHandler: requireAuth }, async (req, reply) => {
+    if (!parseISODate(req.params.date)) return reply.code(400).send({ error: 'Data non valida' });
+    const userId = req.user!.id;
+    const [items, [page]] = await Promise.all([
+      db
+        .select({
+          id: pageVersions.id,
+          createdAt: pageVersions.createdAt,
+          reason: pageVersions.reason,
+          chars: sql<number>`length(${pageVersions.contentText})::int`,
+          preview: sql<string>`left(${pageVersions.contentText}, 160)`,
+        })
+        .from(pageVersions)
+        .where(and(eq(pageVersions.userId, userId), eq(pageVersions.pageDate, req.params.date)))
+        .orderBy(desc(pageVersions.createdAt)),
+      db
+        .select({ chars: sql<number>`length(${dailyPages.contentText})::int`, updatedAt: dailyPages.updatedAt })
+        .from(dailyPages)
+        .where(and(eq(dailyPages.userId, userId), eq(dailyPages.pageDate, req.params.date))),
+    ]);
+    return { items, current: page ?? null };
+  });
+
+  /** Una versione: documento completo e differenze riga per riga rispetto alla pagina salvata ora. */
+  app.get<{ Params: { date: string; id: string } }>('/api/pages/:date/versions/:id', { preHandler: requireAuth }, async (req, reply) => {
+    if (!parseISODate(req.params.date) || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send({ error: 'Dati non validi' });
+    const userId = req.user!.id;
+    const [version] = await db
+      .select({ id: pageVersions.id, createdAt: pageVersions.createdAt, reason: pageVersions.reason, contentJson: pageVersions.contentJson, contentText: pageVersions.contentText })
+      .from(pageVersions)
+      .where(and(eq(pageVersions.id, req.params.id), eq(pageVersions.userId, userId), eq(pageVersions.pageDate, req.params.date)));
+    if (!version) return reply.code(404).send({ error: 'Versione non trovata' });
+    const [page] = await db
+      .select({ contentText: dailyPages.contentText })
+      .from(dailyPages)
+      .where(and(eq(dailyPages.userId, userId), eq(dailyPages.pageDate, req.params.date)));
+    const { contentText, ...rest } = version;
+    return { ...rest, diff: lineDiff(contentText, page?.contentText ?? '') };
+  });
+
+  /**
+   * Prima di un ripristino: conserva la pagina attuale nella cronologia (così il ripristino si può
+   * annullare) e restituisce il documento della versione scelta. Il client lo mette nell'editor e lo
+   * salva come una normale modifica, con unione se intanto un altro dispositivo ha scritto.
+   */
+  app.post<{ Params: { date: string; id: string } }>(
+    '/api/pages/:date/versions/:id/restore',
+    { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      if (!parseISODate(req.params.date) || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send({ error: 'Dati non validi' });
+      const userId = req.user!.id;
+      const date = req.params.date;
+      const result = await db.transaction(async (tx) => {
+        const [version] = await tx
+          .select({ contentJson: pageVersions.contentJson })
+          .from(pageVersions)
+          .where(and(eq(pageVersions.id, req.params.id), eq(pageVersions.userId, userId), eq(pageVersions.pageDate, date)));
+        if (!version) return null;
+        const cur = await lockPage(tx, userId, date, {});
+        if (cur && !cur.last_same && !isEmptyDoc(cur.content_json as PMNode)) await saveVersion(tx, userId, date, cur, 'restore');
+        return version;
+      });
+      if (!result) return reply.code(404).send({ error: 'Versione non trovata' });
+      req.log.info({ date, version: req.params.id }, 'ripristino di una versione della pagina');
+      return { contentJson: result.contentJson };
     },
   );
 
