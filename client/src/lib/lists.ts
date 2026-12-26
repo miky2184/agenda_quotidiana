@@ -31,6 +31,9 @@ export interface ListItem {
   sourceUserId: string | null;
   sourceDate: string | null;
   sourceBlockId: string | null;
+  /** Voce che viene da un link salvato in Da leggere (con il #tag della lista nella nota). */
+  url?: string | null;
+  sourceLinkId?: string | null;
   position: number;
 }
 

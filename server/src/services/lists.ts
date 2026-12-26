@@ -4,6 +4,7 @@ import { listMembers } from '../db/schema.js';
 import type { PMNode } from '../lib/extract.js';
 import { extractTodoBlocks } from '../lib/todo.js';
 import { hasTag } from '../lib/userTags.js';
+import { withoutTag } from '../lib/links.js';
 
 type Tx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -62,6 +63,71 @@ export async function syncListItems(
     if ([...gone].length) changed.add(listId);
   }
   return [...changed];
+}
+
+/** Link salvato (Da leggere) visto come possibile voce di lista. */
+export interface LinkForList {
+  id: string;
+  url: string;
+  title: string;
+  note: string;
+  tags: string[];
+}
+
+/** Titolo della voce: quello della pagina, o l'indirizzo senza https:// e www. */
+export function linkItemTitle(l: Pick<LinkForList, 'url' | 'title'>): string {
+  if (l.title) return l.title.slice(0, 200);
+  const u = new URL(l.url);
+  return (u.hostname.replace(/^www\./, '') + decodeURIComponent(u.pathname).replace(/\/$/, '')).slice(0, 200);
+}
+
+/**
+ * Link salvato con il #tag di una lista nella nota → voce cliccabile della lista, come le righe
+ * degli appunti: si aggiorna quando cambia il link (titolo arrivato, nota modificata), sparisce se
+ * il tag viene tolto (se non era già spuntata). Mai con un tag privato.
+ */
+export async function syncLinkListItems(tx: Tx, userId: string, link: LinkForList, privateTags: readonly string[], only?: string): Promise<string[]> {
+  const links = await listTagsOf(tx, userId, only);
+  const isPrivate = link.tags.some((t) => privateTags.includes(t));
+  const title = linkItemTitle(link);
+  const changed = new Set<string>();
+  for (const { listId, tag } of links) {
+    if (!isPrivate && link.tags.includes(tag)) {
+      // Come per le righe degli appunti, il #tag della lista non serve nella voce.
+      const note = withoutTag(link.note, tag).slice(0, 300);
+      const sourceText = `${title}\n${note}\n${link.url}`;
+      const up = await tx.execute(sql`
+        INSERT INTO list_items (list_id, title, note, url, position, created_by, source_user_id, source_block_id, source_link_id, source_text)
+        VALUES (${listId}, ${title}, ${note}, ${link.url}, (SELECT coalesce(max(position), 0) + 1 FROM list_items WHERE list_id = ${listId}),
+                ${userId}, ${userId}, ${`link:${link.id}`}, ${link.id}, ${sourceText})
+        ON CONFLICT (list_id, source_link_id) WHERE source_link_id IS NOT NULL DO UPDATE SET
+          title = EXCLUDED.title,
+          note = EXCLUDED.note,
+          url = EXCLUDED.url,
+          source_text = EXCLUDED.source_text,
+          is_checked = CASE WHEN list_items.removed THEN false ELSE list_items.is_checked END,
+          checked_at = CASE WHEN list_items.removed THEN NULL ELSE list_items.checked_at END,
+          removed = false,
+          updated_at = now()
+        WHERE list_items.source_text IS DISTINCT FROM EXCLUDED.source_text
+        RETURNING 1`);
+      if ([...up].length) changed.add(listId);
+    } else {
+      const gone = await tx.execute(sql`
+        DELETE FROM list_items
+        WHERE list_id = ${listId} AND source_link_id = ${link.id} AND (NOT is_checked OR removed)
+        RETURNING 1`);
+      if ([...gone].length) changed.add(listId);
+    }
+  }
+  return [...changed];
+}
+
+/** Link eliminato: via le sue voci non ancora spuntate (quelle spuntate restano, staccate). */
+export async function dropLinkListItems(tx: Tx, linkId: string): Promise<string[]> {
+  const rows = await tx.execute<{ list_id: string }>(sql`
+    DELETE FROM list_items WHERE source_link_id = ${linkId} AND (NOT is_checked OR removed) RETURNING list_id`);
+  return [...new Set([...rows].map((r) => r.list_id))];
 }
 
 /** Chi vede la lista (proprietario compreso): a chi mandare gli aggiornamenti in tempo reale. */

@@ -183,11 +183,12 @@ Strutture di partenza per gli appunti, personali per ogni familiare: un diario s
 
 Un raccoglitore di link da leggere dopo (`/links`, icona del segnalibro nell'intestazione): ogni link è una scheda con titolo, descrizione, immagine e sito, letti dal server sulla pagina (Open Graph o `<title>`), e si apre nel browser. *Da leggere* e *Letti*, una nota facoltativa, ricerca, condivisione e copia del link. Lo stesso link salvato di nuovo non si duplica: torna in cima tra i da leggere. I link salvati in un giorno compaiono anche nella sua pagina.
 
-- **iPhone**: Safari non permette alle PWA di comparire nel menu Condividi, quindi si usa un Comando rapido «Salva nell'Agenda» con un codice personale (*Impostazioni → Salva link da iPhone*, con la guida passo passo). Il codice può solo aggiungere link, si vede una volta sola (nel database c'è solo l'impronta SHA-256) e si elimina quando si vuole; ogni familiare ha il suo.
+- **#tag nella nota**: un link salvato con «#cucina» nella nota entra nel *Dossier* di #cucina, accanto ai paragrafi degli appunti, al giorno in cui è stato salvato (e conta nell'indice dei tag); se a #cucina hai collegato una lista condivisa, diventa anche una voce della lista con il pulsante per aprire il link. Come per le righe degli appunti: la voce si aggiorna quando cambiano il titolo o la nota, sparisce se togli il tag o elimini il link (se non era già spuntata), non entra mai con un tag privato; collegando un tag a una lista entrano anche i link degli ultimi 30 giorni. Nella nota i #tag sono chip che aprono il Dossier.
+- **iPhone**: Safari non permette alle PWA di comparire nel menu Condividi, quindi si usa un Comando rapido «Salva nell'Agenda» con un codice personale (*Impostazioni → Salva link da iPhone*, con la guida passo passo). Un passo facoltativo della guida chiede una nota (anche con #tag) a ogni salvataggio. Il codice può solo aggiungere link, si vede una volta sola (nel database c'è solo l'impronta SHA-256) e si elimina quando si vuole; ogni familiare ha il suo.
 - **Android**: l'app installata compare nel menu Condividi (Web Share Target) e apre *Da leggere* con il link pronto.
 - **Computer**: un segnalibro da trascinare nella barra dei preferiti, oppure si incolla il link.
 - L'anteprima segue le regole dei calendari: niente indirizzi della rete interna, redirect controllati, tempo e dimensione limitati. Le immagini restano sul sito d'origine (caricate senza referrer). I link sono nell'esportazione ZIP (`dati/link.json`).
-- La migrazione `0011` crea le tabelle `saved_links` e `api_tokens`: parte da sola all'avvio.
+- La migrazione `0011` crea le tabelle `saved_links` e `api_tokens`; la `0012` aggiunge i #tag dei link (ricavati anche dalle note già scritte) e il collegamento tra voci di lista e link: partono da sole all'avvio.
 
 ## Aggiornamenti in tempo reale
 
@@ -257,7 +258,7 @@ Da *Liste* (icona cestino nell'header, nel menu ⋯ su iPhone) si creano liste c
 
 - **Condivisione**: chi crea la lista sceglie con quali membri della famiglia condividerla. Tutti i membri aggiungono, modificano e spuntano le voci. Rinominare, condividere ed eliminare spetta solo a chi l'ha creata; gli altri possono lasciarla.
 - **Voci**: `2 latte`, `500g farina`, `3x yogurt` separano da sole la quantità. Toccando una voce si modificano testo, quantità e nota. Le voci spuntate finiscono in *Presi* con chi le ha prese; *Svuota* le toglie.
-- **Dagli appunti**: nelle impostazioni della lista ogni membro può collegare un proprio `#tag` (per esempio `#spesa`). Una riga come `#spesa uova bio` in qualsiasi giorno diventa una voce della lista, e se modifichi la frase la voce si aggiorna. Collegando il tag entrano subito anche le righe degli ultimi 30 giorni. Un tag porta a una sola lista. Le righe con un tag privato non entrano mai in una lista, perché le liste si condividono.
+- **Dagli appunti**: nelle impostazioni della lista ogni membro può collegare un proprio `#tag` (per esempio `#spesa`). Una riga come `#spesa uova bio` in qualsiasi giorno diventa una voce della lista (e così un link salvato in *Da leggere* con `#spesa` nella nota, come voce cliccabile), e se modifichi la frase la voce si aggiorna. Collegando il tag entrano subito anche le righe degli ultimi 30 giorni. Un tag porta a una sola lista. Le righe con un tag privato non entrano mai in una lista, perché le liste si condividono.
 - **Aggiornamento**: la lista aperta si riscarica ogni 10 secondi, al ritorno sulla scheda e col tasto sync. Offline si legge l'ultima copia, ma per modificarla serve la rete.
 
 ## Luoghi

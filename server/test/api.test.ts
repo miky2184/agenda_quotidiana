@@ -587,6 +587,63 @@ describe.skipIf(!DB_URL)('API', () => {
     expect(JSON.parse(zip.get('dati/link.json')!.toString())).toHaveLength(2);
   });
 
+  it('link con #tag nella nota: nel Dossier del tag e nella lista collegata', async () => {
+    type Item = { id: string; title: string; url: string | null; note: string; isChecked: boolean };
+    const list = (await call(admin, 'POST', '/api/lists', { name: 'Ricette' })).json().list as { id: string };
+    // Un link salvato prima di collegare il tag entra comunque (ultimi 30 giorni).
+    const early = (await call(admin, 'POST', '/api/links', { url: 'http://127.0.0.1:9/tiramisu', note: 'per Natale #dolci' })).json().link;
+    expect(early.tags).toEqual(['dolci']);
+    expect((await call(admin, 'PUT', `/api/lists/${list.id}/tag`, { tag: 'cucina' })).statusCode).toBe(200);
+    const items = async () => (await call(admin, 'GET', `/api/lists/${list.id}`)).json().items as Item[];
+    expect(await items()).toEqual([]);
+
+    const saved = (await call(admin, 'POST', '/api/links', { url: 'http://127.0.0.1:9/pasta-al-forno', note: 'da provare #Cucina #weekend' })).json().link;
+    expect(saved.tags).toEqual(['cucina', 'weekend']);
+    let it1 = await items();
+    expect(it1).toEqual([expect.objectContaining({ title: '127.0.0.1/pasta-al-forno', url: 'http://127.0.0.1:9/pasta-al-forno', note: 'da provare #weekend', isChecked: false })]);
+
+    // Dossier: indice e fascicolo del tag.
+    const index = (await call(admin, 'GET', '/api/dossier')).json().tags as { name: string; pages: number; links: number }[];
+    expect(index.find((t) => t.name === 'cucina')).toMatchObject({ pages: 0, links: 1 });
+    expect(index.find((t) => t.name === 'famiglia')).toMatchObject({ links: 0 });
+    const dossier = (await call(admin, 'GET', '/api/dossier/tag/cucina')).json();
+    expect(dossier.links).toEqual([expect.objectContaining({ id: saved.id, note: 'da provare #Cucina #weekend' })]);
+    expect((await call(anna, 'GET', '/api/dossier/tag/cucina')).json().links).toEqual([]);
+
+    // Titolo cambiato: la voce si aggiorna. Tag tolto: sparisce. Rimesso: torna.
+    await call(admin, 'PATCH', `/api/links/${saved.id}`, { title: 'Pasta al forno della nonna' });
+    expect((await items())[0]!.title).toBe('Pasta al forno della nonna');
+    await call(admin, 'PATCH', `/api/links/${saved.id}`, { note: 'da provare' });
+    expect(await items()).toEqual([]);
+    expect((await call(admin, 'GET', '/api/dossier/tag/cucina')).json().links).toEqual([]);
+    await call(admin, 'PATCH', `/api/links/${saved.id}`, { note: 'da provare #cucina' });
+    it1 = await items();
+    expect(it1).toHaveLength(1);
+
+    // Mai con un tag privato (le liste si condividono).
+    const secret = (await call(admin, 'POST', '/api/links', { url: 'http://127.0.0.1:9/segreta', note: '#cucina #privato' })).json().link;
+    expect((await items()).some((i) => i.url?.includes('segreta'))).toBe(false);
+
+    // Spuntata, resta anche se il link viene eliminato; non spuntata, se ne va col link.
+    await call(admin, 'PATCH', `/api/lists/${list.id}/items/${it1[0]!.id}`, { isChecked: true });
+    expect((await call(admin, 'DELETE', `/api/links/${saved.id}`)).statusCode).toBe(200);
+    expect(await items()).toEqual([expect.objectContaining({ title: 'Pasta al forno della nonna', isChecked: true })]);
+    const other = (await call(admin, 'POST', '/api/links', { url: 'http://127.0.0.1:9/lasagne', note: '#cucina' })).json().link;
+    expect((await items()).filter((i) => !i.isChecked)).toHaveLength(1);
+    await call(admin, 'DELETE', `/api/links/${other.id}`);
+    expect((await items()).filter((i) => !i.isChecked)).toHaveLength(0);
+
+    // Collegando #dolci a un'altra lista entra il link salvato prima.
+    const sweets = (await call(admin, 'POST', '/api/lists', { name: 'Dolci' })).json().list as { id: string };
+    const tagged = (await call(admin, 'PUT', `/api/lists/${sweets.id}/tag`, { tag: 'dolci' })).json().items as Item[];
+    expect(tagged.map((i) => i.url)).toEqual(['http://127.0.0.1:9/tiramisu']);
+    // Una voce tolta dalla lista non torna finché il link non cambia.
+    await call(admin, 'DELETE', `/api/lists/${sweets.id}/items/${tagged[0]!.id}`);
+    await call(admin, 'POST', '/api/links', { url: 'http://127.0.0.1:9/tiramisu' });
+    expect((await call(admin, 'GET', `/api/lists/${sweets.id}`)).json().items).toEqual([]);
+    for (const id of [early.id, secret.id]) await call(admin, 'DELETE', `/api/links/${id}`);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

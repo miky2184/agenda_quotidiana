@@ -144,6 +144,11 @@ export function SharePanel() {
             </ul>
           </Step>
           <Step>
+            <em>Facoltativo</em>, per scrivere una nota o un <span className="tag-chip">#tag</span> a ogni salvataggio: prima di «Ottieni contenuti dell’URL» aggiungi
+            l’azione <strong>Chiedi input</strong> (testo, domanda «Nota?») e nel corpo della richiesta un secondo campo <em>Testo</em> con chiave{' '}
+            <code className="font-mono">note</code> e come valore <strong>Input fornito</strong>. Con un #tag il link entra anche nel Dossier del tag e nella lista collegata.
+          </Step>
+          <Step>
             Aggiungi l’azione <strong>Mostra notifica</strong> e come testo scegli la variabile <strong>Contenuti dell’URL</strong>: ti dirà «Salvato nell’Agenda» con il titolo della pagina.
           </Step>
           <Step>

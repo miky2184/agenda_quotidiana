@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Check, LogOut, Plus, Settings2, Trash2, Users, X } from 'lucide-react';
+import { BookmarkCheck, Check, ExternalLink, LogOut, Plus, Settings2, Trash2, Users, X } from 'lucide-react';
 import { PageShell } from '../components/PageShell';
 import { shortDate } from '../components/DayTasks';
 import { useAuth } from '../auth/AuthContext';
@@ -383,6 +383,7 @@ export function ListPage() {
                   {item.title}
                   {item.quantity && <span className="ml-1.5">· {item.quantity}</span>}
                 </span>
+                {item.url && <OpenLink url={item.url} title={item.title} />}
                 {shared && item.checkedBy && <span className="text-[11px] text-ink-soft">{item.checkedBy === user?.id ? 'tu' : nameOf(item.checkedBy)}</span>}
               </li>
             ))}
@@ -459,6 +460,11 @@ function ItemRow({
           {item.sourceDate && (
             <p className="text-xs text-ink-soft">Viene dagli appunti: se cambi la frase, la voce si aggiorna.</p>
           )}
+          {item.url && (
+            <p className="text-xs text-ink-soft break-all">
+              Viene da un link salvato in Da leggere: se cambi il link o la sua nota, la voce si aggiorna. {item.url}
+            </p>
+          )}
           <div className="flex items-center gap-2">
             <button type="button" className="btn-ghost text-danger inline-flex items-center gap-1 text-sm" onClick={remove}>
               <Trash2 size={15} /> Elimina
@@ -479,20 +485,31 @@ function ItemRow({
         <span className="text-[15px] text-ink break-words">{item.title}</span>
         {item.quantity && <span className="ml-2 tag-chip text-[11px]">{item.quantity}</span>}
         {item.note && <span className="block text-xs text-ink-soft break-words">{item.note}</span>}
-        {(addedBy || (mine && item.sourceDate)) && (
+        {(addedBy || (mine && (item.sourceDate || item.url))) && (
           <span className="block text-[11px] text-ink-soft/80">
             {addedBy && <>da {addedBy}</>}
-            {addedBy && mine && item.sourceDate && ' · '}
+            {addedBy && mine && (item.sourceDate || item.url) && ' · '}
             {mine && item.sourceDate && <>dagli appunti</>}
+            {mine && item.url && <><BookmarkCheck size={10} className="inline -mt-0.5" aria-hidden /> link salvato</>}
           </span>
         )}
       </button>
+      {item.url && <OpenLink url={item.url} title={item.title} />}
       {mine && item.sourceDate && (
         <Link to={`/day/${item.sourceDate}`} className="btn-ghost !p-1 text-[11px] text-ink-soft" title="Apri il giorno">
           {shortDate(item.sourceDate)}
         </Link>
       )}
     </li>
+  );
+}
+
+/** Apre nel browser la pagina di una voce che viene da un link salvato. */
+function OpenLink({ url, title }: { url: string; title: string }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="btn-ghost !p-1.5 text-accent shrink-0" title="Apri il link" aria-label={`Apri il link: ${title}`}>
+      <ExternalLink size={16} />
+    </a>
   );
 }
 

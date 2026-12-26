@@ -2,11 +2,11 @@ import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { dailyPages, listItems, listMembers, lists, users } from '../db/schema.js';
+import { dailyPages, listItems, listMembers, lists, savedLinks, users } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import type { PMNode } from '../lib/extract.js';
 import { getUserTags, normalizeTagName, TAG_NAME_RE } from '../lib/userTags.js';
-import { listMemberIds, syncListItems } from '../services/lists.js';
+import { listMemberIds, syncLinkListItems, syncListItems } from '../services/lists.js';
 import { originOf, publish } from '../services/live.js';
 
 /**
@@ -42,6 +42,8 @@ const itemColumns = {
   sourceUserId: listItems.sourceUserId,
   sourceDate: listItems.sourceDate,
   sourceBlockId: listItems.sourceBlockId,
+  url: listItems.url,
+  sourceLinkId: listItems.sourceLinkId,
   position: listItems.position,
 };
 
@@ -238,6 +240,18 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
           ),
         );
       for (const p of pages) await syncListItems(tx, userId, p.date, p.doc as PMNode, privateTags, req.params.id);
+      // Anche i link salvati di recente con quel #tag nella nota.
+      const links = await tx
+        .select({ id: savedLinks.id, url: savedLinks.url, title: savedLinks.title, note: savedLinks.note, tags: savedLinks.tags })
+        .from(savedLinks)
+        .where(
+          and(
+            eq(savedLinks.userId, userId),
+            sql`${savedLinks.tags} @> ARRAY[${tag}]::text[]`,
+            sql`${savedLinks.savedAt} >= now() - make_interval(days => ${TAG_BACKFILL_DAYS})`,
+          ),
+        );
+      for (const l of links) await syncLinkListItems(tx, userId, l, privateTags, req.params.id);
     });
     const [list] = await listSummaries(userId, req.params.id);
     return { list, items: await itemsOf(req.params.id) };

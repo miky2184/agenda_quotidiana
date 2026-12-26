@@ -5,9 +5,10 @@ import { db } from '../db/client.js';
 import { apiTokens, savedLinks } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import { parseISODate } from '../lib/dates.js';
-import { extractUrl, normalizeUrl } from '../lib/links.js';
-import { publish } from '../services/live.js';
-import { createToken, linkColumns, MAX_LINKS, MAX_TOKENS, refreshPreview, saveLink, userFromToken } from '../services/links.js';
+import { extractUrl, normalizeUrl, noteTags } from '../lib/links.js';
+import { originOf, publish } from '../services/live.js';
+import { dropLinkListItems, listMemberIds } from '../services/lists.js';
+import { createToken, linkColumns, MAX_LINKS, MAX_TOKENS, refreshPreview, saveLink, syncLinkLists, userFromToken } from '../services/links.js';
 
 const noteSchema = z.string().max(2000, 'Nota troppo lunga');
 const createSchema = z.object({ url: z.string().max(4000), note: noteSchema.optional() });
@@ -76,7 +77,7 @@ export async function linkRoutes(app: FastifyInstance): Promise<void> {
     const [link] = await db
       .update(savedLinks)
       .set({
-        ...(note !== undefined && { note: note.trim() }),
+        ...(note !== undefined && { note: note.trim(), tags: noteTags(note) }),
         ...(title !== undefined && { title }),
         ...(read !== undefined && { readAt: read ? sql`coalesce(${savedLinks.readAt}, now())` : null }),
         updatedAt: sql`now()`,
@@ -84,16 +85,23 @@ export async function linkRoutes(app: FastifyInstance): Promise<void> {
       .where(and(eq(savedLinks.userId, req.user!.id), eq(savedLinks.id, req.params.id)))
       .returning(linkColumns);
     if (!link) return reply.code(404).send({ error: 'Link non trovato' });
+    if (note !== undefined || title !== undefined) await syncLinkLists(req.user!.id, link, originOf(req));
     return { link };
   });
 
   app.delete<{ Params: { id: string } }>('/api/links/:id', { preHandler: requireAuth }, async (req, reply) => {
     if (!z.uuid().safeParse(req.params.id).success) return reply.code(400).send({ error: 'Richiesta non valida' });
-    const gone = await db
-      .delete(savedLinks)
-      .where(and(eq(savedLinks.userId, req.user!.id), eq(savedLinks.id, req.params.id)))
-      .returning({ id: savedLinks.id });
-    if (!gone.length) return reply.code(404).send({ error: 'Link non trovato' });
+    const where = and(eq(savedLinks.userId, req.user!.id), eq(savedLinks.id, req.params.id));
+    const result = await db.transaction(async (tx) => {
+      const [own] = await tx.select({ id: savedLinks.id }).from(savedLinks).where(where);
+      if (!own) return null;
+      // Le voci delle liste ancora da prendere spariscono con il link; quelle spuntate restano.
+      const lists = await dropLinkListItems(tx, own.id);
+      await tx.delete(savedLinks).where(where);
+      return lists;
+    });
+    if (!result) return reply.code(404).send({ error: 'Link non trovato' });
+    for (const listId of result) publish(await listMemberIds(listId), { type: 'lists', listId }, originOf(req));
     return { ok: true };
   });
 

@@ -171,7 +171,7 @@ export function LinksPage() {
         {draft.trim() && (
           <input
             className="mt-2 ml-7 w-[calc(100%-1.75rem)] bg-transparent border-b border-dashed border-rule focus:border-accent outline-none text-xs py-1 placeholder:text-ink-soft/70"
-            placeholder="Una nota, se vuoi (perché salvarlo, per chi…)"
+            placeholder="Una nota, se vuoi: con un #tag finisce nel Dossier e nella lista collegata"
             value={note}
             maxLength={2000}
             onChange={(e) => setNote(e.target.value)}
@@ -288,7 +288,7 @@ function LinkCard({ link, today, read, onToggleRead, onRemove, onReload, onNote 
             maxLength={2000}
             rows={2}
             className="mt-1.5 w-full rounded-md border border-rule bg-paper px-2 py-1 text-xs"
-            placeholder="Una nota per te"
+            placeholder="Una nota per te (#tag per Dossier e liste)"
             onBlur={(e) => {
               setEditing(false);
               if (e.target.value.trim() !== link.note) void onNote(e.target.value);
@@ -301,7 +301,7 @@ function LinkCard({ link, today, read, onToggleRead, onRemove, onReload, onNote 
         ) : (
           link.note && (
             <p className="mt-1.5 text-xs font-body italic text-ink break-words cursor-text" onClick={() => setEditing(true)}>
-              “{link.note}”
+              <NoteText note={link.note} />
             </p>
           )
         )}
@@ -366,6 +366,27 @@ function LinkCard({ link, today, read, onToggleRead, onRemove, onReload, onNote 
       )}
     </li>
   );
+}
+
+const NOTE_TAG = /(^|[\s([{"'«“])#([\p{L}\p{N}_][\p{L}\p{N}_-]*)/gu;
+
+/** Nota del link: i #tag sono chip che aprono il fascicolo del tag nel Dossier. */
+function NoteText({ note }: { note: string }) {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of note.matchAll(NOTE_TAG)) {
+    const start = m.index + m[1]!.length;
+    parts.push(note.slice(last, start));
+    const tag = m[2]!;
+    parts.push(
+      <Link key={start} to={`/dossier/tag/${encodeURIComponent(tag.toLocaleLowerCase('it-IT'))}`} className="tag-chip not-italic" onClick={(e) => e.stopPropagation()}>
+        #{tag}
+      </Link>,
+    );
+    last = start + tag.length + 1;
+  }
+  parts.push(note.slice(last));
+  return <>{parts}</>;
 }
 
 function MenuItem({ children, onClick, danger }: { children: ReactNode; onClick: () => void; danger?: boolean }) {

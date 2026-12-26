@@ -515,6 +515,7 @@ kbd { font-family: var(--font-ui); font-size: 0.68rem; border: 1px solid var(--r
 .pd-entry-date { text-align: right; font-family: "Playfair Display", Georgia, serif; font-size: 11pt; line-height: 1.25; display: flex; flex-direction: column; }
 .pd-entry-wd { font-family: "Inter Variable", system-ui, sans-serif; font-size: 7pt; color: var(--p-soft); text-transform: capitalize; }
 .pd-entry-body { border-left: 0.5pt solid var(--p-rule); padding-left: 4mm; display: flex; flex-direction: column; gap: 1mm; }
+.pd-link-row { margin: 0; overflow-wrap: anywhere; }
 .print-root .quoted-block { line-height: 1.5; }
 .print-root .quoted-block svg { width: 3.3mm; height: 3.3mm; color: var(--p-accent); }
 

@@ -8,6 +8,8 @@ export interface SavedLink {
   imageUrl: string | null;
   siteName: string;
   note: string;
+  /** #tag scritti nella nota: Dossier del tag e lista collegata. */
+  tags?: string[];
   source: 'app' | 'share';
   savedOn: string;
   savedAt: string;
@@ -51,4 +53,30 @@ export function findUrl(...texts: (string | null | undefined)[]): string | null 
     if (m) return m[0].replace(/[.,;:!?…»”’]+$/, '');
   }
   return null;
+}
+
+/** Link salvato nel fascicolo di un #tag (Dossier). */
+export interface DossierLink {
+  id: string;
+  url: string;
+  title: string;
+  siteName: string;
+  note: string;
+  savedOn: string;
+  readAt: string | null;
+}
+
+/**
+ * Giorni del fascicolo: paragrafi degli appunti e link salvati con il tag, insieme per data
+ * (un giorno può avere solo link, solo paragrafi o entrambi), dal più vecchio.
+ */
+export function mergeDossier<E extends { date: string }>(entries: E[], links: DossierLink[] = []): Array<{ date: string; entry: E | null; links: DossierLink[] }> {
+  const days = new Map<string, { date: string; entry: E | null; links: DossierLink[] }>();
+  for (const e of entries) days.set(e.date, { date: e.date, entry: e, links: [] });
+  for (const l of links) {
+    const d = days.get(l.savedOn) ?? { date: l.savedOn, entry: null, links: [] };
+    d.links.push(l);
+    days.set(l.savedOn, d);
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
