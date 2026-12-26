@@ -116,7 +116,8 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET/PATCH | `/api/settings/notifications` | canale di riserva (il token Telegram non torna mai al client) |
 | POST | `/api/settings/notifications/test` | prova Telegram o email |
 | GET | `/api/print/days?from=&to=&events=&tasks=&photos=&skipEmpty=` | giorni da stampare (max 366), già senza righe private |
-| GET | `/api/search?q=` | ricerca: parole (prefissi e refusi) + filtri `#tag` / `@persona` nella stessa query |
+| GET | `/api/search?q=&from=&to=&in=` | ricerca: parole (prefissi e refusi) + filtri `#tag` / `@persona` nella stessa query; periodo `from`/`to` (`AAAA-MM-GG`, inclusi) e tipi `in=pages,tasks,photos,links`; senza parole bastano i filtri (appunti e link) |
+| GET/POST/DELETE | `/api/searches` · `/api/searches/:id` | ricerche salvate (`{name, query, period, from, to, kinds}`; al massimo 30) |
 | GET/POST | `/api/attachments?date=` | foto del giorno / carica una foto (multipart, max 25 MB) |
 | GET | `/api/attachments/:id/file` · `/api/attachments/:id/thumb` | immagine (2048 px) e miniatura (640 px), solo per il proprietario |
 | PATCH/DELETE | `/api/attachments/:id` | didascalia e *non stampare* / elimina foto e file |
@@ -189,6 +190,18 @@ Un raccoglitore di link da leggere dopo (`/links`, icona del segnalibro nell'int
 - **Computer**: un segnalibro da trascinare nella barra dei preferiti, oppure si incolla il link.
 - L'anteprima segue le regole dei calendari: niente indirizzi della rete interna, redirect controllati, tempo e dimensione limitati. Le immagini restano sul sito d'origine (caricate senza referrer). I link sono nell'esportazione ZIP (`dati/link.json`).
 - La migrazione `0011` crea le tabelle `saved_links` e `api_tokens`; la `0012` aggiunge i #tag dei link (ricavati anche dalle note già scritte) e il collegamento tra voci di lista e link: partono da sole all'avvio.
+
+## Ricerca con filtri
+
+Nella modale `Cmd/Ctrl+K`, sotto il campo di ricerca, una riga di filtri:
+
+- **Periodo**: sempre, ultima settimana, ultimo mese, ultimo anno, quest'anno o un intervallo di date (anche solo l'inizio o solo la fine).
+- **Tipi**: Appunti, Attività, Foto, Link (nessuno scelto = tutti).
+- **# @**: i tag e le persone che usi, presi dal Dossier; un tocco li aggiunge alla ricerca (o li toglie).
+- I **link salvati** di *Da leggere* compaiono tra i risultati (titolo, descrizione, nota, sito e indirizzo) e si aprono nel browser; con i #tag della nota si filtrano come gli appunti.
+- Bastano anche solo i filtri: «#viaggi» o «quest'anno» senza parole mostrano appunti e link; attività e foto hanno bisogno di parole.
+- **Salva** dà un nome alla ricerca con i suoi filtri: le ricerche salvate compaiono a modale vuota, si applicano con un tocco e si eliminano dal cestino. I periodi relativi («ultimo mese») restano relativi al giorno in cui le usi. Sono nell'esportazione ZIP (`dati/ricerche.json`).
+- La migrazione `0013` crea la tabella `saved_searches`: parte da sola all'avvio.
 
 ## Aggiornamenti in tempo reale
 
