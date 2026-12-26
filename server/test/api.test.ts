@@ -509,6 +509,84 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(anna, 'GET', '/api/tasks/open')).json().tasks.some((t: { title: string }) => t.title.startsWith('medicina'))).toBe(false);
   });
 
+  it('da leggere: salvataggio, stesso link una volta sola, letto, nota, separazione', async () => {
+    // Un indirizzo della rete interna: l'anteprima non viene letta, ma il link si salva.
+    const res = await call(anna, 'POST', '/api/links', { url: 'Leggi http://127.0.0.1:9/articolo?utm_source=chat', note: 'per stasera' });
+    expect(res.statusCode).toBe(201);
+    const link = res.json().link;
+    expect(link).toMatchObject({ url: 'http://127.0.0.1:9/articolo', note: 'per stasera', source: 'app', readAt: null, siteName: '127.0.0.1' });
+    expect(link.fetchError).toContain('rete interna');
+    expect((await call(anna, 'POST', '/api/links', { url: 'javascript:alert(1)' })).statusCode).toBe(400);
+
+    // Letto, poi salvato di nuovo: torna tra i da leggere, senza doppioni, la nota resta.
+    const read = await call(anna, 'PATCH', `/api/links/${link.id}`, { read: true });
+    expect(read.json().link.readAt).toBeTruthy();
+    let list = (await call(anna, 'GET', '/api/links?status=read')).json();
+    expect(list.links.map((l: { id: string }) => l.id)).toEqual([link.id]);
+    expect(list.counts).toEqual({ unread: 0, read: 1 });
+    const again = await call(anna, 'POST', '/api/links', { url: 'http://127.0.0.1:9/articolo' });
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({ existed: true, link: { id: link.id, readAt: null, note: 'per stasera' } });
+    list = (await call(anna, 'GET', '/api/links')).json();
+    expect(list.counts).toEqual({ unread: 1, read: 0 });
+    const { todayInTz } = await import('../src/lib/tz.js');
+    expect((await call(anna, 'GET', `/api/links?date=${todayInTz()}`)).json().links).toHaveLength(1);
+
+    expect((await call(anna, 'PATCH', `/api/links/${link.id}`, { note: '  da girare a Miky ', title: 'Articolo' })).json().link).toMatchObject({ note: 'da girare a Miky', title: 'Articolo' });
+    expect((await call(anna, 'PATCH', `/api/links/${link.id}`, { url: 'https://altro' })).statusCode).toBe(400);
+
+    // Un altro familiare non lo vede né lo tocca.
+    expect((await call(admin, 'GET', '/api/links')).json().links).toEqual([]);
+    expect((await call(admin, 'PATCH', `/api/links/${link.id}`, { read: true })).statusCode).toBe(404);
+    expect((await call(admin, 'DELETE', `/api/links/${link.id}`)).statusCode).toBe(404);
+    expect((await call(anna, 'DELETE', `/api/links/${link.id}`)).statusCode).toBe(200);
+    expect((await call(anna, 'GET', '/api/links')).json().links).toEqual([]);
+  });
+
+  it('salva da iPhone: codice personale, solo per aggiungere link, revocabile', async () => {
+    const share = (token: string, payload: object | string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/share',
+        payload,
+        headers: { authorization: `Bearer ${token}`, 'content-type': typeof payload === 'string' ? 'text/plain' : 'application/json' },
+      });
+    expect((await call(anna, 'POST', '/api/tokens', { name: '' })).statusCode).toBe(400);
+    const created = await call(anna, 'POST', '/api/tokens', { name: 'iPhone di Anna' });
+    expect(created.statusCode).toBe(201);
+    const { secret, token } = created.json() as { secret: string; token: { id: string; hint: string } };
+    expect(secret).toMatch(/^aq_[\w-]{32}$/);
+    expect(token.hint).toBe(secret.slice(-4));
+    // Il codice si vede solo alla creazione.
+    const listed = await call(anna, 'GET', '/api/tokens');
+    expect(listed.body).not.toContain(secret);
+    expect(listed.json().tokens).toEqual([expect.objectContaining({ name: 'iPhone di Anna', lastUsedAt: null })]);
+
+    const ok = await share(secret, { url: 'http://127.0.0.1:9/ricetta' });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.headers['content-type']).toContain('text/plain');
+    expect(ok.body).toBe('Salvato nell’Agenda: 127.0.0.1');
+    const fromText = await share(secret, 'Da Instagram: guarda http://127.0.0.1:9/video?igsh=xyz !');
+    expect(fromText.statusCode).toBe(201);
+    expect((await share(secret, { url: 'http://127.0.0.1:9/ricetta' })).body).toContain('Era già salvato');
+    expect((await share(secret, { text: 'niente link' })).statusCode).toBe(400);
+    const links = (await call(anna, 'GET', '/api/links')).json().links as { url: string; source: string }[];
+    expect(links.map((l) => l.url).sort()).toEqual(['http://127.0.0.1:9/ricetta', 'http://127.0.0.1:9/video']);
+    expect(links.every((l) => l.source === 'share')).toBe(true);
+    expect((await call(anna, 'GET', '/api/tokens')).json().tokens[0].lastUsedAt).toBeTruthy();
+
+    // Il codice non apre il resto dell'agenda, né con un header sbagliato.
+    expect((await app.inject({ method: 'GET', url: '/api/links', headers: { authorization: `Bearer ${secret}` } })).statusCode).toBe(401);
+    expect((await share('aq_sbagliato', { url: 'https://example.com' })).statusCode).toBe(401);
+    expect((await share(secret.slice(3), { url: 'https://example.com' })).statusCode).toBe(401);
+    expect((await call(admin, 'DELETE', `/api/tokens/${token.id}`)).statusCode).toBe(404);
+    expect((await call(anna, 'DELETE', `/api/tokens/${token.id}`)).statusCode).toBe(200);
+    expect((await share(secret, { url: 'http://127.0.0.1:9/dopo' })).statusCode).toBe(401);
+
+    const zip = readZip((await call(anna, 'GET', '/api/export')).rawPayload);
+    expect(JSON.parse(zip.get('dati/link.json')!.toString())).toHaveLength(2);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

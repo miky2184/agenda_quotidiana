@@ -24,6 +24,7 @@ const LibraryYearPage = lazy(() => import('./pages/LibraryYearPage').then((m) =>
 const TodosPage = lazy(() => import('./pages/TodosPage').then((m) => ({ default: m.TodosPage })));
 const ListsIndexPage = lazy(() => import('./pages/ListsPage').then((m) => ({ default: m.ListsIndexPage })));
 const ListPage = lazy(() => import('./pages/ListsPage').then((m) => ({ default: m.ListPage })));
+const LinksPage = lazy(() => import('./pages/LinksPage').then((m) => ({ default: m.LinksPage })));
 const PlacesPage = lazy(() => import('./pages/PlacesPage').then((m) => ({ default: m.PlacesPage })));
 const PlacePage = lazy(() => import('./pages/PlacesPage').then((m) => ({ default: m.PlacePage })));
 const DossierIndexPage = lazy(() => import('./pages/DossierPage').then((m) => ({ default: m.DossierIndexPage })));
@@ -117,6 +118,7 @@ const router = createBrowserRouter([
       { path: '/todos', element: <TodosPage /> },
       { path: '/lists', element: <ListsIndexPage /> },
       { path: '/lists/:id', element: <ListPage /> },
+      { path: '/links', element: <LinksPage /> },
       { path: '/places', element: <PlacesPage /> },
       { path: '/places/:id', element: <PlacePage /> },
       { path: '/dossier', element: <DossierIndexPage /> },

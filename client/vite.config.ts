@@ -26,6 +26,8 @@ export default defineConfig({
         background_color: '#EDE8DF',
         theme_color: '#EDE8DF',
         categories: ['productivity', 'lifestyle'],
+        // Android/Chrome: l'app installata compare nel menu Condividi e apre Da leggere con il link.
+        share_target: { action: '/links', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

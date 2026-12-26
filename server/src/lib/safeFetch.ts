@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
+import { htmlCharset } from './links.js';
 
 /**
  * fetch per URL forniti dagli utenti (feed .ics): solo http(s), niente indirizzi
@@ -64,6 +65,67 @@ export async function safeFetchText(rawUrl: string, { timeoutMs = 20_000, maxByt
       chunks.push(value);
     }
     return Buffer.concat(chunks).toString('utf8');
+  }
+  throw new Error('Troppi redirect');
+}
+
+const USER_AGENT = 'Mozilla/5.0 (compatible; AgendaQuotidiana/1.0; +self-hosted)';
+
+export interface FetchedPage {
+  /** Indirizzo finale, dopo i redirect. */
+  url: string;
+  contentType: string;
+  /** Testo della pagina (solo HTML; vuoto per gli altri tipi), al massimo `maxBytes`. */
+  html: string;
+}
+
+/**
+ * Pagina web per l'anteprima di un link salvato: stesse regole di sicurezza (niente rete interna,
+ * redirect verificati uno a uno), lettura troncata (l'anteprima sta nell'<head>), charset rispettato.
+ */
+export async function safeFetchPage(rawUrl: string, { timeoutMs = 8000, maxBytes = 768 * 1024 } = {}): Promise<FetchedPage> {
+  let url = new URL(rawUrl);
+  const signal = AbortSignal.timeout(timeoutMs);
+  for (let hop = 0; hop < 6; hop++) {
+    await assertPublic(url);
+    const res = await fetch(url, {
+      redirect: 'manual',
+      signal,
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language': 'it-IT,it;q=0.9,en;q=0.6' },
+    });
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      await res.body?.cancel();
+      url = new URL(res.headers.get('location')!, url);
+      continue;
+    }
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new Error(`Il sito ha risposto ${res.status}`);
+    }
+    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (!/text\/html|application\/xhtml/.test(contentType)) {
+      await res.body?.cancel();
+      return { url: url.toString(), contentType, html: '' };
+    }
+    const reader = res.body!.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+    await reader.cancel().catch(() => {});
+    const bytes = Buffer.concat(chunks).subarray(0, maxBytes);
+    const declared = /charset=([^;\s]+)/.exec(contentType)?.[1] ?? htmlCharset(bytes.subarray(0, 4096).toString('latin1'));
+    let html: string;
+    try {
+      html = new TextDecoder(declared ?? 'utf-8').decode(bytes);
+    } catch {
+      html = bytes.toString('utf8');
+    }
+    return { url: url.toString(), contentType, html };
   }
   throw new Error('Troppi redirect');
 }
