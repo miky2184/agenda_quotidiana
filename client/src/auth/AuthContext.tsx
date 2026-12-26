@@ -33,6 +33,8 @@ interface AuthState {
   login: (username: string, password: string) => Promise<void>;
   register: (input: { username: string; displayName: string; password: string; inviteCode?: string }) => Promise<void>;
   logout: () => Promise<void>;
+  /** Dopo il cambio della password provvisoria: si entra nell'agenda. */
+  passwordChanged: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -132,8 +134,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, [user, setUser]);
 
+  const passwordChanged = useCallback(() => {
+    setUserState((u) => {
+      const next = u && { ...u, mustChangePassword: false };
+      rememberUser(next);
+      return next;
+    });
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, loading, needsSetup, login, register, logout }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user, loading, needsSetup, login, register, logout, passwordChanged }}>{children}</AuthContext.Provider>
   );
 }
 

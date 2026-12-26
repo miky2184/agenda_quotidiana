@@ -24,4 +24,6 @@ export interface User {
   username: string;
   displayName: string;
   role: 'admin' | 'user';
+  /** Password provvisoria data dall'amministratore: va cambiata prima di tutto il resto. */
+  mustChangePassword?: boolean;
 }

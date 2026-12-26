@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
 import { AuthProvider, useAuth } from './auth/AuthContext';
+import { ChangePasswordForm } from './components/ChangePasswordForm';
 import { FullPageSpinner } from './components/FullPageSpinner';
 import { AuthPage } from './pages/AuthPage';
 import { DayPage } from './pages/DayPage';
@@ -37,7 +38,25 @@ function RequireAuth() {
   const location = useLocation();
   if (loading) return <FullPageSpinner />;
   if (!user) return <Navigate to={needsSetup ? '/setup' : '/login'} replace state={{ from: location.pathname }} />;
+  if (user.mustChangePassword) return <NewPasswordPage />;
   return <PendingDraftsSync userId={user.id} />;
+}
+
+/** Password provvisoria (reset dell'amministratore): prima di tutto se ne sceglie una nuova. */
+function NewPasswordPage() {
+  const { user, passwordChanged, logout } = useAuth();
+  return (
+    <div className="min-h-dvh flex items-center justify-center p-4">
+      <main className="sheet w-full max-w-sm p-6 space-y-4">
+        <h1 className="font-display text-2xl text-accent">Scegli una nuova password</h1>
+        <p className="text-sm text-ink-soft">
+          Ciao {user?.displayName}: stai usando la password provvisoria che ti ha dato l’amministratore. Scegline una tua per entrare nell’agenda.
+        </p>
+        <ChangePasswordForm onDone={passwordChanged} currentLabel="Password provvisoria" submitLabel="Salva ed entra" />
+        <button className="btn-ghost text-sm" onClick={() => void logout()}>Esci</button>
+      </main>
+    </div>
+  );
 }
 
 /**

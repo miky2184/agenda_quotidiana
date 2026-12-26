@@ -34,6 +34,9 @@ export const users = pgTable('users', {
   displayName: text('display_name').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['admin', 'user'] }).notNull().default('user'),
+  /** Password provvisoria data dall'amministratore: va cambiata al primo accesso. */
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
+  passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -47,9 +50,13 @@ export const inviteTokens = pgTable('invite_tokens', {
 
 export const userSessions = pgTable('user_sessions', {
   tokenHash: text('token_hash').primaryKey(),
+  /** Identificativo pubblico (per disconnettere un dispositivo): il token resta segreto. */
+  id: uuid('id').notNull().defaultRandom().unique(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   userAgent: text('user_agent').notNull().default(''),
+  ip: text('ip').notNull().default(''),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
   createdAt: createdAt(),
 });
 

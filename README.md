@@ -75,7 +75,9 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | POST | `/api/auth/register` | `{ username, displayName, password, inviteCode? }` |
 | POST | `/api/auth/login` | rate-limited |
 | POST | `/api/auth/logout` | |
-| GET | `/api/auth/me` | |
+| GET | `/api/auth/me` | utente della sessione (`mustChangePassword` dopo un reset dell'amministratore) |
+| GET · DELETE · POST | `/api/account/sessions` · `/api/account/sessions/:id` · `/api/account/sessions/logout-others` | dispositivi collegati / scollega uno / scollega tutti gli altri |
+| POST | `/api/account/password` | cambio password `{current, next}`: gli altri dispositivi escono |
 | GET/POST/DELETE | `/api/invites[/:token]` | solo admin |
 | GET | `/api/users` | solo admin (anagrafica, mai contenuti) |
 | GET | `/api/daily-context/:date` | santo, frase, meteo ed eventi del giorno |
@@ -145,6 +147,8 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET/POST | `/api/templates` | modelli di pagina dell'utente / nuovo modello (`{name, contentJson, weekdays}`; senza schizzi né id di riga) |
 | PATCH/DELETE | `/api/templates/:id` | modifica / eliminazione di un modello |
 | GET | `/api/events?client=` | aggiornamenti in tempo reale (Server-Sent Events): avvisi `change` con tipo (`page`, `tasks`, `reminders`, `photos`, `lists`) e giorno o lista, mai contenuti |
+| GET | `/api/admin/users` | solo amministratore: familiari con dispositivi collegati e ultimo accesso |
+| POST · DELETE | `/api/admin/users/:id/reset-password` · `/api/admin/users/:id/sessions` | solo amministratore: password provvisoria (mostrata una volta) / scollega tutti i dispositivi |
 | GET | `/api/admin/status?fresh=1` | solo amministratore: versione, database (dimensione, conteggi, tabelle), spazio occupato e disco, servizi (AI, trascrizione, notifiche, email, OCR), sessioni, calendari con errori |
 | GET | `/api/admin/backups` | solo amministratore: ultimo backup notturno e storico, letti da `BACKUP_DIR` |
 | GET/POST | `/api/admin/maintenance/orphans` · `/api/admin/maintenance/:action` | solo amministratore: anteprima delle foto orfane / manutenzione (`orphans`, `calendars`, `ai-index`, `sessions`, `sketches`) |
@@ -207,6 +211,13 @@ Oltre ai calendari `.ics` in sola lettura, gli eventi si creano nell'agenda: nel
 - **Calendario dell'iPhone**: in *Impostazioni → Calendari → Eventi dell'Agenda sull'iPhone* si crea un link personale `.ics` da abbonare (*Apri nel Calendario*, poi *Iscriviti*), con i propri eventi e quelli condivisi; funziona anche con Google Calendar. È in sola lettura e senza avvisi (li manda già l'app). Il link si vede solo appena creato, nel database c'è solo l'impronta SHA-256; crearne uno nuovo disattiva il vecchio.
 - Gli eventi compaiono nelle viste giorno, settimana e mese e nella stampa, accanto a quelli dei calendari `.ics`, e sono nell'esportazione ZIP (`dati/eventi.json`).
 - La migrazione `0015` crea le tabelle `app_events`, `app_event_members` ed `event_feed_tokens`: parte da sola all'avvio.
+
+## Account e sicurezza
+
+- **Cambia password**: *Impostazioni → Account e sicurezza*. Serve quella attuale; gli altri dispositivi escono e lì serve la nuova.
+- **Dispositivi collegati**: nella stessa sezione, ogni accesso con tipo di dispositivo e browser, ultimo accesso e indirizzo. Un dispositivo perso o sconosciuto si scollega a distanza (anche le sue connessioni in tempo reale si chiudono), oppure *Scollega tutti gli altri*.
+- **Password dimenticata**: in *Amministrazione → Familiari* l'amministratore genera una **password provvisoria** (tipo `abcd-efgh-jkmn`, mostrata una volta sola, da dettare o mandare). Tutti i dispositivi di quel familiare escono; al primo accesso deve sceglierne una sua, e finché non lo fa il server accetta solo il cambio password. Dalla stessa scheda si scollegano tutti i dispositivi di un familiare (telefono perso).
+- La migrazione `0016` aggiunge alle sessioni un identificativo pubblico, l'ultimo accesso e l'indirizzo, e agli utenti la password provvisoria: parte da sola all'avvio. Le sessioni già aperte restano valide.
 
 ## Ricerca con filtri
 

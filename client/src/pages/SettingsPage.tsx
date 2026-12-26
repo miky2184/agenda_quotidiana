@@ -11,6 +11,7 @@ import { CalendarPanel } from '../settings/CalendarPanel';
 import { NotificationsPanel } from '../settings/NotificationsPanel';
 import { TagsPanel } from '../settings/TagsPanel';
 import { SharePanel } from '../settings/SharePanel';
+import { AccountPanel } from '../settings/AccountPanel';
 
 interface Invite {
   token: string;
@@ -53,6 +54,7 @@ export function SettingsPage() {
         <CalendarPanel />
         <NotificationsPanel />
         <SharePanel />
+        <AccountPanel />
         <ExportPanel />
         {user?.role === 'admin' && (
           <Link to="/admin" className="sheet px-6 py-4 flex items-center gap-3 hover:ring-2 hover:ring-accent/30 transition">
