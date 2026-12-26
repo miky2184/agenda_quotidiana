@@ -1,5 +1,6 @@
 import type { PMNode } from './extract.js';
 import { DEFAULT_TAGS, tagRegex } from './userTags.js';
+import { parseDueDate } from './dueDate.js';
 
 /** `#todo` (o i tag attività scelti dall'utente) in qualsiasi combinazione di maiuscole. */
 
@@ -7,6 +8,8 @@ export interface TodoBlock {
   blockId: string;
   title: string;
   position: number;
+  /** Scadenza scritta nella frase ("entro il 31/1"), se si è passato il giorno della pagina. */
+  dueDate?: string | null;
 }
 
 /** Testo "ripulito" per il titolo dell'attività: senza il tag attività e spazi doppi. */
@@ -16,7 +19,7 @@ export function cleanTodoTitle(text: string, tags: readonly string[] = DEFAULT_T
 }
 
 /** Blocchi di testo (paragrafi/titoli, anche dentro elenchi) che contengono un tag attività. */
-export function extractTodoBlocks(doc: PMNode, tags: readonly string[] = DEFAULT_TAGS.todo): TodoBlock[] {
+export function extractTodoBlocks(doc: PMNode, tags: readonly string[] = DEFAULT_TAGS.todo, pageDate?: string): TodoBlock[] {
   const out: TodoBlock[] = [];
   const re = tagRegex(tags);
   if (!re) return out;
@@ -28,10 +31,15 @@ export function extractTodoBlocks(doc: PMNode, tags: readonly string[] = DEFAULT
       const text = textOf(n);
       const id = n.attrs.blockId as string;
       if (re.test(text) && !seen.has(id)) {
-        const title = cleanTodoTitle(text, tags);
+        let title = cleanTodoTitle(text, tags);
+        let dueDate: string | null = null;
+        if (pageDate) {
+          const due = parseDueDate(title, pageDate);
+          if (due) ({ dueDate, title } = due);
+        }
         if (title) {
           seen.add(id);
-          out.push({ blockId: id, title, position: out.length });
+          out.push({ blockId: id, title, position: out.length, ...(pageDate && { dueDate }) });
         }
       }
       return;

@@ -404,6 +404,111 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(admin, 'GET', `/api/attachments?date=${DATE}`)).json().items).toHaveLength(1);
   });
 
+  it('scadenze: "entro …" nelle #todo, scadenza a mano, elenco "in scadenza"', async () => {
+    const { todayInTz, addDaysISO } = await import('../src/lib/tz.js');
+    const today = todayInTz();
+    const yesterday = addDaysISO(today, -1);
+    const tomorrow = addDaysISO(today, 1);
+    const [y, m, d] = tomorrow.split('-');
+    const put = await call(anna, 'PUT', `/api/pages/${yesterday}`, {
+      contentJson: doc(P(`pagare il bollo entro il ${d}/${m}/${y} #todo`, 'd1'), P('chiamare il medico #todo', 'd2')),
+    });
+    expect(put.statusCode).toBe(200);
+    const tasks = put.json().tasks as { id: string; title: string; dueDate: string | null; sourceBlockId: string }[];
+    expect(tasks.map((t) => [t.title, t.dueDate])).toEqual([
+      ['pagare il bollo', tomorrow],
+      ['chiamare il medico', null],
+    ]);
+    // La scadenza di una #todo si cambia solo nella frase.
+    expect((await call(anna, 'PATCH', `/api/tasks/${tasks[0]!.id}`, { dueDate: null })).statusCode).toBe(409);
+
+    const manual = await call(anna, 'POST', '/api/tasks', { date: addDaysISO(today, -3), title: 'restituire il libro', dueDate: yesterday });
+    expect(manual.statusCode).toBe(201);
+    expect(manual.json().task.dueDate).toBe(yesterday);
+    expect((await call(anna, 'POST', '/api/tasks', { date: today, title: 'x', dueDate: '2026-02-30' })).statusCode).toBe(400);
+
+    // Oggi: anche quelle già scadute. Domani: solo quelle che scadono domani.
+    const dueToday = (await call(anna, 'GET', `/api/tasks/due?date=${today}`)).json().tasks as { title: string }[];
+    expect(dueToday.map((t) => t.title)).toEqual(['restituire il libro']);
+    const dueTomorrow = (await call(anna, 'GET', `/api/tasks/due?date=${tomorrow}`)).json().tasks as { title: string }[];
+    expect(dueTomorrow.map((t) => t.title)).toEqual(['pagare il bollo']);
+
+    // Rimandata, la copia tiene la scadenza; togliendola a mano sparisce dall'elenco.
+    const moved = await call(anna, 'POST', `/api/tasks/${manual.json().task.id}/move`, { to: today });
+    expect(moved.json().task.dueDate).toBe(yesterday);
+    expect((await call(anna, 'PATCH', `/api/tasks/${moved.json().task.id}`, { dueDate: null })).json().task.dueDate).toBeNull();
+    // Tolta "entro …" dalla frase, sparisce anche la scadenza.
+    const put2 = await call(anna, 'PUT', `/api/pages/${yesterday}`, {
+      contentJson: doc(P('pagare il bollo #todo', 'd1'), P('chiamare il medico #todo', 'd2')),
+      baseUpdatedAt: put.json().updatedAt,
+    });
+    expect(put2.json().tasks[0]).toMatchObject({ title: 'pagare il bollo', dueDate: null });
+    expect((await call(anna, 'GET', `/api/tasks/due?date=${tomorrow}`)).json().tasks).toEqual([]);
+  });
+
+  it('attività ricorrenti: copie nei giorni giusti, si chiudono da sole, salto e modifica della regola', async () => {
+    const { todayInTz, addDaysISO } = await import('../src/lib/tz.js');
+    const { isoWeekday } = await import('../src/services/recurringTasks.js');
+    const today = todayInTz();
+    const start = addDaysISO(today, -7);
+
+    expect((await call(anna, 'POST', '/api/recurring', { title: 'x', frequency: 'weekly', weekdays: [], startDate: start })).statusCode).toBe(400);
+    expect((await call(anna, 'POST', '/api/recurring', { title: 'x', frequency: 'monthly', startDate: start })).statusCode).toBe(400);
+    const daily = await call(anna, 'POST', '/api/recurring', { title: 'medicina', frequency: 'daily', startDate: start, weekdays: [1] });
+    expect(daily.statusCode).toBe(201);
+    expect(daily.json().rule).toMatchObject({ title: 'medicina', frequency: 'daily', weekdays: [], monthDay: null });
+    const ruleId = daily.json().rule.id as string;
+    const wd = isoWeekday(today);
+    const weekly = await call(anna, 'POST', '/api/recurring', { title: 'palestra', frequency: 'weekly', weekdays: [wd % 7 + 1], startDate: start });
+    expect(weekly.statusCode).toBe(201);
+
+    // Il giorno di oggi ha la copia giornaliera ma non quella settimanale (che cade domani).
+    const todays = (await call(anna, 'GET', `/api/tasks?date=${today}`)).json().tasks as { id: string; title: string; recurringId: string | null }[];
+    const med = todays.find((t) => t.title === 'medicina')!;
+    expect(med.recurringId).toBe(ruleId);
+    expect(todays.some((t) => t.title === 'palestra')).toBe(false);
+    const again = (await call(anna, 'GET', `/api/tasks?date=${today}`)).json().tasks as { title: string }[];
+    expect(again.filter((t) => t.title === 'medicina')).toHaveLength(1);
+
+    // Ieri, non spuntata: resta nel suo giorno ma non è "aperta" né da importare.
+    const yesterday = addDaysISO(today, -1);
+    await call(anna, 'GET', `/api/tasks?date=${addDaysISO(today, -2)}`);
+    const past = (await call(anna, 'GET', `/api/tasks?date=${yesterday}`)).json().tasks as { title: string }[];
+    expect(past.some((t) => t.title === 'medicina')).toBe(true);
+    const open = (await call(anna, 'GET', '/api/tasks/open')).json().tasks as { title: string; pageDate: string }[];
+    expect(open.filter((t) => t.title === 'medicina').map((t) => t.pageDate)).toEqual([today]);
+    const carry = (await call(anna, 'GET', `/api/tasks/carryover?date=${today}`)).json().tasks as { title: string }[];
+    expect(carry.some((t) => t.title === 'medicina')).toBe(false);
+
+    // Le viste settimana/mese mostrano le copie dei giorni a venire.
+    const ov = (await call(anna, 'GET', `/api/overview?from=${today}&to=${addDaysISO(today, 6)}`)).json().days as { tasks: { title: string; recurring: boolean }[] }[];
+    expect(ov.every((day) => day.tasks.some((t) => t.title === 'medicina' && t.recurring))).toBe(true);
+    expect(ov.filter((day) => day.tasks.some((t) => t.title === 'palestra'))).toHaveLength(1);
+
+    // Eliminare la copia di oggi salta il giorno: non torna.
+    expect((await call(anna, 'DELETE', `/api/tasks/${med.id}`)).statusCode).toBe(200);
+    const afterSkip = (await call(anna, 'GET', `/api/tasks?date=${today}`)).json().tasks as { title: string }[];
+    expect(afterSkip.some((t) => t.title === 'medicina')).toBe(false);
+    expect((await call(anna, 'GET', '/api/recurring')).json().rules.find((r: { id: string }) => r.id === ruleId).skipDates).toEqual([today]);
+
+    // Modificando la regola, le copie future ancora intatte seguono il titolo nuovo; quelle passate restano.
+    const patched = await call(anna, 'PATCH', `/api/recurring/${ruleId}`, { title: 'medicina della sera' });
+    expect(patched.statusCode).toBe(200);
+    const tomorrowTasks = (await call(anna, 'GET', `/api/tasks?date=${addDaysISO(today, 1)}`)).json().tasks as { title: string }[];
+    expect(tomorrowTasks.map((t) => t.title)).toContain('medicina della sera');
+    expect(tomorrowTasks.map((t) => t.title)).not.toContain('medicina');
+    expect((await call(admin, 'PATCH', `/api/recurring/${ruleId}`, { title: 'mio' })).statusCode).toBe(404);
+
+    // Spuntata una copia, eliminando la regola quella resta come storia; le altre spariscono.
+    const pastMed = ((await call(anna, 'GET', `/api/tasks?date=${addDaysISO(today, -2)}`)).json().tasks as { id: string; title: string }[]).find((t) => t.title === 'medicina')!;
+    await call(anna, 'PATCH', `/api/tasks/${pastMed.id}`, { isCompleted: true });
+    expect((await call(anna, 'DELETE', `/api/recurring/${ruleId}`)).statusCode).toBe(200);
+    const kept = (await call(anna, 'GET', `/api/tasks?date=${addDaysISO(today, -2)}`)).json().tasks as { title: string; recurringId: string | null }[];
+    expect(kept.filter((t) => t.title === 'medicina')).toEqual([expect.objectContaining({ recurringId: null })]);
+    expect(((await call(anna, 'GET', `/api/tasks?date=${yesterday}`)).json().tasks as { title: string }[]).some((t) => t.title === 'medicina')).toBe(false);
+    expect((await call(anna, 'GET', '/api/tasks/open')).json().tasks.some((t: { title: string }) => t.title.startsWith('medicina'))).toBe(false);
+  });
+
   it('logout: la sessione non vale più', async () => {
     expect((await call(anna, 'POST', '/api/auth/logout')).statusCode).toBeLessThan(300);
     expect((await call(anna, 'GET', '/api/auth/me')).statusCode).toBe(401);

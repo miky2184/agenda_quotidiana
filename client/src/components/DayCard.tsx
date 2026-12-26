@@ -113,6 +113,7 @@ export function DayCard({
                     <span className={`break-words ${t.isCompleted ? 'line-through text-ink-soft' : moved ? 'text-ink-soft' : ''}`}>
                       {t.title}
                       {moved && <span className="text-xs"> → rimandata</span>}
+                      {t.recurring && <Repeat size={11} className="inline ml-1 -mt-0.5 text-ink-soft" aria-label="ricorrente" />}
                     </span>
                   </label>
                 </li>

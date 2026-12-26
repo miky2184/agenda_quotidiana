@@ -103,7 +103,7 @@ export async function pageRoutes(app: FastifyInstance): Promise<void> {
           await tx.insert(pageLinks).values(links.map((targetDate) => ({ userId, sourceDate: date, targetDate })));
         }
         // #todo automatico: ogni blocco con #todo diventa (o aggiorna) un'attività del giorno.
-        await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc, todoTags));
+        await syncTodoTasks(tx, userId, date, extractTodoBlocks(doc, todoTags, date));
         // #tag collegati alle liste (spesa, desideri…): la riga diventa una voce della lista.
         const changedLists = await syncListItems(tx, userId, date, doc, userTags.private);
         // Luoghi citati (📍): in quali giorni compare ciascuno.

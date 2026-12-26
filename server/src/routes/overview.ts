@@ -7,6 +7,7 @@ import { parseISODate } from '../lib/dates.js';
 import type { PMNode } from '../lib/extract.js';
 import { APP_TZ, addDaysISO, zonedDateISO } from '../lib/tz.js';
 import { getUserTags } from '../lib/userTags.js';
+import { ensureRecurring } from '../services/recurringTasks.js';
 import { daysBetween, eventDays, pageSnippet, reminderOccurrences } from '../services/overview.js';
 
 /** Al massimo sei settimane: la griglia di un mese, con i giorni dei mesi accanto. */
@@ -19,7 +20,7 @@ export interface OverviewDay {
   photos: number;
   sketches: number;
   weather: { code: number; min: number | null; max: number | null } | null;
-  tasks: { id: string; title: string; isCompleted: boolean; fromNotes: boolean; rolledOverTo: string | null }[];
+  tasks: { id: string; title: string; isCompleted: boolean; fromNotes: boolean; rolledOverTo: string | null; dueDate: string | null; recurring: boolean }[];
   events: { id: string; summary: string; start: string; end: string; allDay: boolean; color: string; calendar: string; continues: boolean }[];
   reminders: { id: string; title: string; at: string; critical: boolean; recurring: boolean }[];
 }
@@ -36,6 +37,7 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
     const days = daysBetween(from, to);
     if (days.length > MAX_OVERVIEW_DAYS) return reply.code(400).send({ error: `Al massimo ${MAX_OVERVIEW_DAYS} giorni` });
     const userId = req.user!.id;
+    await ensureRecurring(db, userId, from, to);
 
     const [tags, pages, media, tasks, events, rems] = await Promise.all([
       getUserTags(userId),
@@ -62,6 +64,8 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
           isCompleted: dailyTasks.isCompleted,
           sourceBlockId: dailyTasks.sourceBlockId,
           rolledOverTo: dailyTasks.rolledOverTo,
+          dueDate: dailyTasks.dueDate,
+          recurringId: dailyTasks.recurringId,
         })
         .from(dailyTasks)
         .where(and(eq(dailyTasks.userId, userId), gte(dailyTasks.pageDate, from), lte(dailyTasks.pageDate, to)))
@@ -115,7 +119,7 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
       if (d) Object.assign(d, { photos: m.photos, sketches: m.sketches });
     }
     for (const t of tasks) {
-      byDay.get(t.date)?.tasks.push({ id: t.id, title: t.title, isCompleted: t.isCompleted, fromNotes: t.sourceBlockId !== null, rolledOverTo: t.rolledOverTo });
+      byDay.get(t.date)?.tasks.push({ id: t.id, title: t.title, isCompleted: t.isCompleted, fromNotes: t.sourceBlockId !== null, rolledOverTo: t.rolledOverTo, dueDate: t.dueDate, recurring: t.recurringId !== null });
     }
     for (const e of events) {
       const start = new Date(e.start_at);

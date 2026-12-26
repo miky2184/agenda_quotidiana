@@ -89,7 +89,7 @@ export function connectionCount(): { connections: number; users: number } {
  */
 export function ownerEventFor(method: string, url: string | undefined): LiveEventType | null {
   if (method === 'GET' || method === 'HEAD' || !url) return null;
-  if (url.startsWith('/api/tasks')) return 'tasks';
+  if (url.startsWith('/api/tasks') || url.startsWith('/api/recurring')) return 'tasks';
   if (url.startsWith('/api/reminders')) return 'reminders';
   if (url.startsWith('/api/attachments')) return 'photos';
   return null;

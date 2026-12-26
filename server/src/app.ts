@@ -32,6 +32,7 @@ import { overviewRoutes } from './routes/overview.js';
 import { adminRoutes } from './routes/admin.js';
 import { eventRoutes } from './routes/events.js';
 import { templateRoutes } from './routes/templates.js';
+import { recurringRoutes } from './routes/recurring.js';
 import { closeAll, originOf, ownerEventFor, publish } from './services/live.js';
 
 const PROXY_HOPS = Math.max(0, Number(process.env.TRUST_PROXY_HOPS ?? 1) || 0);
@@ -81,6 +82,7 @@ export async function buildApp() {
   await app.register(adminRoutes);
   await app.register(eventRoutes);
   await app.register(templateRoutes);
+  await app.register(recurringRoutes);
   // Le connessioni degli eventi restano aperte: alla chiusura si terminano, o il server non si fermerebbe.
   app.addHook('preClose', async () => closeAll());
   // Attività, promemoria, foto: avvisa gli altri dispositivi dello stesso utente.

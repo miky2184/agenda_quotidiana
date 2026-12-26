@@ -148,11 +148,30 @@ export const dailyTasks = pgTable(
     sourceBlockId: text('source_block_id'),
     rolledOverFrom: date('rolled_over_from'),
     rolledOverTo: date('rolled_over_to'),
+    /** Scadenza: dalla frase ("entro il 31/1") o scelta a mano. */
+    dueDate: date('due_date'),
+    /** Copia del giorno di un'attività ricorrente. */
+    recurringId: uuid('recurring_id').references(() => recurringTasks.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [unique().on(t.userId, t.pageDate, t.sourceBlockId)],
 );
+
+/** Attività ricorrenti: la regola (vedi services/recurringTasks.ts). */
+export const recurringTasks = pgTable('recurring_tasks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  frequency: text('frequency', { enum: ['daily', 'weekly', 'monthly'] }).notNull(),
+  weekdays: smallint('weekdays').array().notNull().default(sql`'{}'`),
+  monthDay: smallint('month_day'),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date'),
+  skipDates: date('skip_dates').array().notNull().default(sql`'{}'`),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
 
 // 6. Push & Promemoria -------------------------------------------------------
 export const pushSubscriptions = pgTable('push_subscriptions', {

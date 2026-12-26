@@ -1,7 +1,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
@@ -11,6 +11,7 @@ import {
   dailyPages,
   dailySketches,
   dailyTasks,
+  recurringTasks,
   listItems,
   listMembers,
   lists,
@@ -106,6 +107,8 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
       blockId: dailyTasks.sourceBlockId,
       rolledOverFrom: dailyTasks.rolledOverFrom,
       rolledOverTo: dailyTasks.rolledOverTo,
+      dueDate: dailyTasks.dueDate,
+      recurring: sql<boolean>`${dailyTasks.recurringId} IS NOT NULL`,
       createdAt: dailyTasks.createdAt,
     })
     .from(dailyTasks)
@@ -143,6 +146,19 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
     .from(pageTemplates)
     .where(eq(pageTemplates.userId, userId))
     .orderBy(asc(pageTemplates.name));
+  const recurring = await db
+    .select({
+      title: recurringTasks.title,
+      frequency: recurringTasks.frequency,
+      weekdays: recurringTasks.weekdays,
+      monthDay: recurringTasks.monthDay,
+      startDate: recurringTasks.startDate,
+      endDate: recurringTasks.endDate,
+      skipDates: recurringTasks.skipDates,
+    })
+    .from(recurringTasks)
+    .where(eq(recurringTasks.userId, userId))
+    .orderBy(asc(recurringTasks.title));
 
   // Liste proprie e condivise con l'utente, con le voci ancora presenti.
   const memberOf = db.select({ id: listMembers.listId }).from(listMembers).where(eq(listMembers.userId, userId));
@@ -226,6 +242,7 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
   await zip.addFile('dati/calendari.json', json(feeds));
   await zip.addFile('dati/impostazioni.json', json(settingsOut));
   await zip.addFile('dati/modelli.json', json(templates));
+  await zip.addFile('dati/ricorrenti.json', json(recurring));
   const counts = {
     pages: pages.length,
     photos: photos.length - missing.length,

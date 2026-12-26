@@ -7,6 +7,10 @@ export interface Task {
   sourceBlockId: string | null;
   rolledOverFrom: string | null;
   rolledOverTo: string | null;
+  /** Data entro cui farla (dalla frase "entro …" per le #todo, a mano per le altre). */
+  dueDate: string | null;
+  /** Copia del giorno di un'attività ricorrente. */
+  recurringId: string | null;
 }
 
 export interface CalendarEvent {
@@ -74,7 +78,7 @@ export interface OverviewDay {
   photos: number;
   sketches: number;
   weather: { code: number; min: number | null; max: number | null } | null;
-  tasks: { id: string; title: string; isCompleted: boolean; fromNotes: boolean; rolledOverTo: string | null }[];
+  tasks: { id: string; title: string; isCompleted: boolean; fromNotes: boolean; rolledOverTo: string | null; dueDate: string | null; recurring: boolean }[];
   events: (CalendarEvent & { continues: boolean })[];
   reminders: { id: string; title: string; at: string; critical: boolean; recurring: boolean }[];
 }
