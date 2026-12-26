@@ -10,6 +10,7 @@ import { api, ApiError } from '../lib/api';
 import type { Task } from '../lib/types';
 import { parseISODate, todayISO, weekdayName } from '../lib/dates';
 import { firstTag, useTagPrefs } from '../lib/tagPrefs';
+import { useLiveEvents } from '../lib/live';
 
 type Tab = 'open' | 'reminders';
 
@@ -41,7 +42,9 @@ export function TodosPage() {
 
 function OpenTasks() {
   const { todo: todoTags } = useTagPrefs();
-  const { data, setData, error: loadError } = useCachedApi<{ tasks: Task[] }>('/api/tasks/open');
+  const { data, setData, error: loadError, refresh } = useCachedApi<{ tasks: Task[] }>('/api/tasks/open');
+  // Attività cambiate su un altro dispositivo (anche dalle righe #todo degli appunti).
+  useLiveEvents((ev) => ev.type === 'tasks' || ev.type === 'page' || ev.type === 'resync', () => void refresh().catch(() => {}), 1500);
   const tasks = data?.tasks ?? null;
   const setTasks = (fn: (t: Task[] | null) => Task[]) => setData((d) => ({ tasks: fn(d?.tasks ?? null) }));
   const [actionError, setError] = useState<string | null>(null);
@@ -123,7 +126,8 @@ const byDate = (a: Task, b: Task) => a.pageDate.localeCompare(b.pageDate) || a.p
 
 /** Tab "Promemoria attivi": prossimi invii su tutta la storia. */
 function ActiveReminders() {
-  const { data, setData, error: loadError } = useCachedApi<{ reminders: Reminder[] }>('/api/reminders/active');
+  const { data, setData, error: loadError, refresh } = useCachedApi<{ reminders: Reminder[] }>('/api/reminders/active');
+  useLiveEvents((ev) => ev.type === 'reminders' || ev.type === 'resync', () => void refresh().catch(() => {}));
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ r: Reminder; rect: DOMRect } | null>(null);
   const list = data?.reminders ?? null;

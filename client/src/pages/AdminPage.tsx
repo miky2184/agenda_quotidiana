@@ -30,7 +30,7 @@ interface Status {
     email: { configured: boolean };
     ocr: { pending: number; failed: number };
   };
-  sessions: { active: number; expired: number };
+  sessions: { active: number; expired: number; live?: { connections: number; users: number } };
   calendars: { id: string; name: string; owner: string; lastSyncedAt: string | null; lastError: string | null; lastErrorAt: string | null; events: number; stale: boolean }[];
 }
 
@@ -472,6 +472,7 @@ export function AdminPage() {
                   ['PostgreSQL', s.database.version],
                   ['Fuso orario', s.app.timezone],
                   ['Sessioni attive', s.sessions.active],
+                  ['Connessi ora', s.sessions.live ? `${s.sessions.live.connections} ${s.sessions.live.connections === 1 ? 'scheda' : 'schede'} · ${s.sessions.live.users} ${s.sessions.live.users === 1 ? 'persona' : 'persone'}` : '—'],
                 ]}
               />
               <details className="mt-3 text-sm">

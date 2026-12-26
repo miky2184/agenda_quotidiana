@@ -3,6 +3,7 @@ import { api, ApiError, type User } from '../lib/api';
 import { drafts } from '../lib/drafts';
 import { destroyLocal, openLocal } from '../lib/local';
 import { syncStatus } from '../lib/syncStatus';
+import { live } from '../lib/live';
 
 // Ultimo utente autenticato su questo dispositivo (solo anagrafica, nessun contenuto):
 // permette di aprire l'agenda offline, dove /api/auth/me non è raggiungibile.
@@ -62,6 +63,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const [loading, setLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
+
+  // Aggiornamenti in tempo reale finché si è dentro (offline il browser ritenta da solo).
+  useEffect(() => {
+    if (!user) return;
+    live.start();
+    return () => live.stop();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     (async () => {

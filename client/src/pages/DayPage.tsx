@@ -24,6 +24,7 @@ import { PageHistory } from '../components/PageHistory';
 import { usePageDoc } from '../hooks/usePageDoc';
 import { applyDocKeepingCursor } from '../editor/applyRemote';
 import { syncNow } from '../lib/syncNow';
+import { useLiveEvents } from '../lib/live';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 import type { DailyContext, PageMemory, Task } from '../lib/types';
@@ -106,13 +107,19 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   // ---- Promemoria: badge sulle righe (blockId) e sulle attività (taskId) ----
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [panel, setPanel] = useState<{ target: ReminderTarget; existing: Reminder | null; rect: DOMRect | null } | null>(null);
+  const loadReminders = useCallback(() => remindersApi.forDate(date), [date]);
   useEffect(() => {
     let alive = true;
-    remindersApi.forDate(date).then((r) => alive && setReminders(r)).catch(() => {});
+    loadReminders().then((r) => alive && setReminders(r)).catch(() => {});
     return () => {
       alive = false;
     };
-  }, [date]);
+  }, [loadReminders]);
+  // Promemoria creati o cambiati da un altro dispositivo.
+  useLiveEvents(
+    (ev) => ev.type === 'reminders' || ev.type === 'resync',
+    () => void loadReminders().then(setReminders).catch(() => {}),
+  );
   const remindersRef = useRef(reminders);
   remindersRef.current = reminders;
 

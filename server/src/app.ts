@@ -30,6 +30,8 @@ import { placeRoutes } from './routes/places.js';
 import { exportRoutes } from './routes/export.js';
 import { overviewRoutes } from './routes/overview.js';
 import { adminRoutes } from './routes/admin.js';
+import { eventRoutes } from './routes/events.js';
+import { closeAll, originOf, ownerEventFor, publish } from './services/live.js';
 
 const PROXY_HOPS = Math.max(0, Number(process.env.TRUST_PROXY_HOPS ?? 1) || 0);
 
@@ -76,6 +78,15 @@ export async function buildApp() {
   await app.register(exportRoutes);
   await app.register(overviewRoutes);
   await app.register(adminRoutes);
+  await app.register(eventRoutes);
+  // Le connessioni degli eventi restano aperte: alla chiusura si terminano, o il server non si fermerebbe.
+  app.addHook('preClose', async () => closeAll());
+  // Attività, promemoria, foto: avvisa gli altri dispositivi dello stesso utente.
+  app.addHook('onResponse', async (req, reply) => {
+    if (!req.user || reply.statusCode >= 400) return;
+    const type = ownerEventFor(req.method, req.routeOptions.url);
+    if (type) publish([req.user.id], { type }, originOf(req));
+  });
 
   // Client SPA servito dallo stesso origin (nessun CORS: cookie HttpOnly + PWA).
   const indexHtml = path.join(config.clientDist, 'index.html');

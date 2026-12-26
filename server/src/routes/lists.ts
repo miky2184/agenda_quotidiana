@@ -1,12 +1,13 @@
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { dailyPages, listItems, listMembers, lists, users } from '../db/schema.js';
 import { requireAuth } from '../auth/plugin.js';
 import type { PMNode } from '../lib/extract.js';
 import { getUserTags, normalizeTagName, TAG_NAME_RE } from '../lib/userTags.js';
-import { syncListItems } from '../services/lists.js';
+import { listMemberIds, syncListItems } from '../services/lists.js';
+import { originOf, publish } from '../services/live.js';
 
 /**
  * Liste condivise (spesa, desideri…): non appartengono a un giorno.
@@ -98,6 +99,25 @@ async function itemsOf(listId: string) {
 }
 
 export async function listRoutes(app: FastifyInstance): Promise<void> {
+  // Tempo reale: ogni modifica riuscita avvisa chi vede la lista, prima e dopo (chi viene tolto
+  // dalla condivisione o vede sparire una lista eliminata lo scopre subito anche lui).
+  const peersBefore = new WeakMap<object, string[]>();
+  const listIdOf = (req: FastifyRequest) => {
+    const id = (req.params as { id?: string } | undefined)?.id;
+    return id && uuid.safeParse(id).success ? id : null;
+  };
+  app.addHook('preHandler', async (req) => {
+    const id = listIdOf(req);
+    if (req.method === 'GET' || !req.user || !id) return;
+    peersBefore.set(req, await listMemberIds(id));
+  });
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.method === 'GET' || !req.user || reply.statusCode >= 400) return;
+    const id = listIdOf(req);
+    const peers = [req.user.id, ...(peersBefore.get(req) ?? []), ...(id ? await listMemberIds(id) : [])];
+    publish(peers, { type: 'lists', ...(id && { listId: id }) }, originOf(req));
+  });
+
   /** Membri della famiglia (tutti gli utenti dell'istanza, solo nome): per condividere una lista. */
   app.get('/api/family', { preHandler: requireAuth }, async () => ({
     users: await db.select({ id: users.id, displayName: users.displayName }).from(users).orderBy(asc(users.createdAt)),

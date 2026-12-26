@@ -30,12 +30,13 @@ export async function syncListItems(
   doc: PMNode,
   privateTags: readonly string[],
   only?: string,
-): Promise<void> {
+): Promise<string[]> {
   const links = await listTagsOf(tx, userId, only);
+  const changed = new Set<string>();
   for (const { listId, tag } of links) {
     const blocks = extractTodoBlocks(doc, [tag]).filter((b) => !hasTag(b.title, privateTags));
     for (const b of blocks) {
-      await tx.execute(sql`
+      const up = await tx.execute(sql`
         INSERT INTO list_items (list_id, title, position, created_by, source_user_id, source_date, source_block_id, source_text)
         VALUES (${listId}, ${b.title}, (SELECT coalesce(max(position), 0) + 1 FROM list_items WHERE list_id = ${listId}),
                 ${userId}, ${userId}, ${date}, ${b.blockId}, ${b.title})
@@ -47,15 +48,26 @@ export async function syncListItems(
           checked_at = CASE WHEN list_items.removed THEN NULL ELSE list_items.checked_at END,
           removed = false,
           updated_at = now()
-        WHERE list_items.source_text IS DISTINCT FROM EXCLUDED.source_text`);
+        WHERE list_items.source_text IS DISTINCT FROM EXCLUDED.source_text
+        RETURNING 1`);
+      if ([...up].length) changed.add(listId);
     }
     const keep = blocks.map((b) => b.blockId);
-    await tx.execute(sql`
+    const gone = await tx.execute(sql`
       DELETE FROM list_items
       WHERE list_id = ${listId} AND source_user_id = ${userId} AND source_date = ${date}
         AND (NOT is_checked OR removed)
-        ${keep.length ? sql`AND source_block_id <> ALL(${pgArray(keep)}::text[])` : sql``}`);
+        ${keep.length ? sql`AND source_block_id <> ALL(${pgArray(keep)}::text[])` : sql``}
+      RETURNING 1`);
+    if ([...gone].length) changed.add(listId);
   }
+  return [...changed];
+}
+
+/** Chi vede la lista (proprietario compreso): a chi mandare gli aggiornamenti in tempo reale. */
+export async function listMemberIds(listId: string, tx: Tx = db): Promise<string[]> {
+  const rows = await tx.select({ userId: listMembers.userId }).from(listMembers).where(eq(listMembers.listId, listId));
+  return rows.map((r) => r.userId);
 }
 
 /** Letterale array di Postgres (valori già validati: id di blocco). */

@@ -128,6 +128,7 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET | `/api/places/search?q=` · `/api/places/nearby?lat=&lon=` | ricerca su OpenStreetMap (Photon) / posti vicini alla posizione |
 | GET/PATCH/DELETE | `/api/places/:id` | scheda con i paragrafi dei giorni in cui compare / rinomina / togli |
 | GET | `/api/ai/status` | AI attiva? giorni indicizzati e in attesa |
+| GET | `/api/events?client=` | aggiornamenti in tempo reale (Server-Sent Events): avvisi `change` con tipo (`page`, `tasks`, `reminders`, `photos`, `lists`) e giorno o lista, mai contenuti |
 | GET | `/api/admin/status?fresh=1` | solo amministratore: versione, database (dimensione, conteggi, tabelle), spazio occupato e disco, servizi (AI, trascrizione, notifiche, email, OCR), sessioni, calendari con errori |
 | GET | `/api/admin/backups` | solo amministratore: ultimo backup notturno e storico, letti da `BACKUP_DIR` |
 | GET/POST | `/api/admin/maintenance/orphans` · `/api/admin/maintenance/:action` | solo amministratore: anteprima delle foto orfane / manutenzione (`orphans`, `calendars`, `ai-index`, `sessions`, `sketches`) |
@@ -148,6 +149,15 @@ Dal selettore **Giorno · Settimana · Mese** nell'intestazione (da tablet in su
 - **Mese** (`/month/AAAA-MM`): griglia da lunedì a domenica con le prime voci di ogni giorno; sul telefono pallini colorati. Toccando un giorno lo si vede per intero nel riquadro accanto (sotto, su iPhone); doppio clic apre la pagina.
 - Le righe **#privato** non compaiono nelle anteprime: la panoramica si guarda di sfuggita, anche su un tablet condiviso. Restano visibili nella pagina del giorno.
 - Si sfoglia con le frecce, con **← →** da tastiera (**T** torna a oggi) o con uno swipe; **⌘/Ctrl+P** propone la stampa della settimana o del mese aperti. Offline si vede l'ultima copia salvata sul dispositivo.
+
+## Aggiornamenti in tempo reale
+
+Quello che si scrive su un dispositivo compare sugli altri in meno di un secondo, senza ricaricare: la pagina del giorno (unendo le modifiche come sempre, senza spostare il cursore), le attività, i promemoria, le foto, le viste settimana e mese e le **liste condivise**, dove le voci aggiunte o spuntate da un familiare arrivano subito anche agli altri.
+
+- Ogni scheda aperta tiene una connessione Server-Sent Events con il server (`/api/events`). Gli avvisi dicono solo *cosa* è cambiato (tipo, giorno, lista): i dati si riscaricano con le API di sempre e i soliti controlli di accesso. Una scheda non riceve l'avviso delle proprie modifiche.
+- Se la connessione cade (rete, app in background su iPhone, riavvio del server) il browser la riapre da solo e alla riconnessione riallinea tutto. Senza connessione resta il controllo periodico di prima (pagina ogni 30 s, liste ogni 10 s).
+- Al logout le connessioni di quella sessione si chiudono; il numero di dispositivi connessi si vede in *Amministrazione → Sistema*.
+- **Nginx**: nessuna modifica alla configurazione d'esempio. Il server manda `X-Accel-Buffering: no` (niente buffer) e un battito ogni 25 secondi, sotto il `proxy_read_timeout` di 120 s.
 
 ## Cronologia della pagina
 

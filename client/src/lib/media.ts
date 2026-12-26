@@ -1,3 +1,4 @@
+import { clientId } from './live';
 import { api, ApiError } from './api';
 
 export interface Attachment {
@@ -20,7 +21,7 @@ async function upload<T>(path: string, field: string, blob: Blob, filename: stri
   form.append(field, blob, filename);
   let res: Response;
   try {
-    res = await fetch(path, { method: 'POST', body: form, credentials: 'same-origin' });
+    res = await fetch(path, { method: 'POST', body: form, credentials: 'same-origin', headers: { 'X-Client-Id': clientId } });
   } catch {
     throw new ApiError(0, 'Serve la connessione al server');
   }
