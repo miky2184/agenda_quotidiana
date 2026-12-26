@@ -208,6 +208,53 @@ describe.skipIf(!DB_URL)('API', () => {
     expect((await call(admin, 'GET', '/api/overview?from=2026-12-27&to=2026-12-21')).statusCode).toBe(400);
   });
 
+  it('cronologia: versioni conservate, differenze, ripristino annullabile', async () => {
+    const DAY = '2026-12-20';
+    const { sql } = await import('../src/db/client.js');
+    const put = (...lines: string[]) => call(admin, 'PUT', `/api/pages/${DAY}`, { contentJson: doc(...lines.map((l, i) => P(l, `v${i}`))) });
+    const versions = async () => (await call(admin, 'GET', `/api/pages/${DAY}/versions`)).json();
+    const long = 'Lunga riflessione sulla giornata, con molti dettagli da non perdere. '.repeat(3).trim();
+
+    expect((await put('mattina: palestra')).statusCode).toBe(200); // pagina nuova: niente da conservare
+    expect((await versions()).items).toEqual([]);
+    await put('mattina: palestra', long); // prima modifica: si conserva la versione di partenza
+    await put('mattina: palestra', long, 'sera: cinema'); // stessa sessione: niente
+    let list = await versions();
+    expect(list.items.map((v: { reason: string }) => v.reason)).toEqual(['auto']);
+    expect(list.items[0].preview).toBe('mattina: palestra');
+
+    // Cancellazione di gran parte del testo (oltre un minuto dopo l'ultima versione).
+    await sql`UPDATE page_versions SET created_at = created_at - interval '2 minutes'`;
+    await put('sera: cinema');
+    list = await versions();
+    expect(list.items.map((v: { reason: string }) => v.reason)).toEqual(['deletion', 'auto']);
+    expect(list.current.chars).toBe('sera: cinema'.length);
+
+    const detail = (await call(admin, 'GET', `/api/pages/${DAY}/versions/${list.items[0].id}`)).json();
+    expect(detail.diff).toEqual([
+      { op: 'del', text: 'mattina: palestra' },
+      { op: 'del', text: long },
+      { op: 'same', text: 'sera: cinema' },
+    ]);
+    expect(JSON.stringify(detail.contentJson)).toContain('palestra');
+
+    // Agende separate.
+    expect((await call(anna, 'GET', `/api/pages/${DAY}/versions/${list.items[0].id}`)).statusCode).toBe(404);
+    expect((await call(anna, 'POST', `/api/pages/${DAY}/versions/${list.items[0].id}/restore`)).statusCode).toBe(404);
+    expect((await call(anna, 'GET', `/api/pages/${DAY}/versions`)).json().items).toEqual([]);
+
+    // Ripristino: la pagina attuale entra nella cronologia, il client salva il documento ricevuto.
+    const restored = await call(admin, 'POST', `/api/pages/${DAY}/versions/${list.items[0].id}/restore`);
+    expect(restored.statusCode).toBe(200);
+    await call(admin, 'PUT', `/api/pages/${DAY}`, { contentJson: restored.json().contentJson });
+    list = await versions();
+    expect(list.items.map((v: { reason: string }) => v.reason)).toEqual(['restore', 'deletion', 'auto']);
+    expect(list.items[0].preview).toBe('sera: cinema');
+    const page = (await call(admin, 'GET', `/api/pages/${DAY}`)).json();
+    expect(JSON.stringify(page.contentJson)).toContain('palestra');
+    expect((await call(admin, 'GET', `/api/pages/${DAY}/versions/00000000-0000-0000-0000-000000000000`)).statusCode).toBe(404);
+  });
+
   it('amministrazione: solo per l\'amministratore, con stato, backup e manutenzione', async () => {
     expect((await call(anna, 'GET', '/api/admin/status')).statusCode).toBe(403);
     expect((await call(anna, 'POST', '/api/admin/maintenance/sessions')).statusCode).toBe(403);

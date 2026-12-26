@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import type { Editor } from '@tiptap/react';
+import type { Editor, JSONContent } from '@tiptap/react';
 import { AppHeader } from '../components/AppHeader';
 import { DayTasks } from '../components/DayTasks';
 import { EventList, WeatherBadge } from '../components/DayContext';
@@ -19,7 +19,8 @@ import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
 import { PhotoGallery, type GalleryControl } from '../components/PhotoGallery';
 import { VoiceRecorder } from '../components/VoiceRecorder';
 import { SketchEditor, type SketchMeta } from '../sketch/SketchEditor';
-import { ImagePlus, Mic, PencilLine } from 'lucide-react';
+import { History, ImagePlus, Mic, PencilLine } from 'lucide-react';
+import { PageHistory } from '../components/PageHistory';
 import { usePageDoc } from '../hooks/usePageDoc';
 import { applyDocKeepingCursor } from '../editor/applyRemote';
 import { syncNow } from '../lib/syncNow';
@@ -153,6 +154,16 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
     const t = window.setTimeout(() => setNotice(null), 5000);
     return () => window.clearTimeout(t);
   }, [notice]);
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** Versione scelta nella cronologia: entra nell'editor come una modifica (annullabile con ⌘Z) e si salva. */
+  const restoreVersion = (doc: JSONContent, at: string) => {
+    setHistoryOpen(false);
+    if (!editor || editor.isDestroyed) return;
+    editor.chain().setContent(doc, { emitUpdate: true }).run();
+    onChange(editor.getJSON());
+    setNotice(`Ripristinata la versione di ${at}. Per tornare indietro: ⌘Z/Ctrl+Z o di nuovo la cronologia.`);
+  };
 
   const [placePicker, setPlacePicker] = useState(false);
   const [placeCard, setPlaceCard] = useState<{ place: PlaceAttrs & { name: string }; rect: DOMRect } | null>(null);
@@ -368,7 +379,14 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
           <section className="sheet spine-right spread:flex-1 spread:rounded-l-none flex flex-col min-h-[60dvh] spread:min-h-[calc(100dvh-5rem-var(--safe-top)-env(safe-area-inset-bottom))]">
             <div className="ribbon" aria-hidden />
             <div className="flex items-center justify-between gap-2 pl-6 sm:pl-9 pr-16 sm:pr-20 pt-5 pb-2">
-              <h2 className="font-display text-lg text-accent">Appunti</h2>
+              <div className="flex items-center gap-1">
+                <h2 className="font-display text-lg text-accent">Appunti</h2>
+                {editor && (!coarse || !focused) && (
+                  <button className="btn-ghost !p-1.5 text-ink-soft" onClick={() => setHistoryOpen(true)} aria-label="Cronologia della pagina" title="Cronologia della pagina">
+                    <History size={16} />
+                  </button>
+                )}
+              </div>
               {editor && !coarse && <EditorToolbar editor={editor} variant="inline" />}
               {editor && coarse && !focused && mediaBar}
             </div>
@@ -404,6 +422,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
         />
       )}
       {placeCard && <PlacePill place={placeCard.place} rect={placeCard.rect} onClose={closePlaceCard} />}
+      {historyOpen && <PageHistory date={date} onClose={() => setHistoryOpen(false)} onRestore={(doc, at) => restoreVersion(doc as JSONContent, at)} />}
       {voiceOpen && <VoiceRecorder onText={appendVoiceNote} onClose={() => setVoiceOpen(false)} />}
       {sketch && <SketchEditor date={date} sketchId={sketch.id} onClose={() => setSketch(null)} onSaved={sketchSaved} onDeleted={sketchDeleted} />}
       {notice && (
