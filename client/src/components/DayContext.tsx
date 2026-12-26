@@ -31,16 +31,32 @@ function eventTime(ev: CalendarEvent, date: string): string {
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function EventList({ events, date }: { events: CalendarEvent[]; date: string }) {
+export function EventList({ events, date, onOpen }: { events: CalendarEvent[]; date: string; onOpen?: (eventId: string) => void }) {
   return (
     <ul className="space-y-1.5">
-      {events.map((ev) => (
-        <li key={ev.id} className="flex items-baseline gap-2.5 text-sm" title={ev.calendar}>
-          <span className="size-2 rounded-full shrink-0 translate-y-[-1px]" style={{ background: ev.color }} aria-hidden />
-          <span className="text-ink-soft tabular-nums shrink-0 text-xs w-[6.5rem]">{eventTime(ev, date)}</span>
-          <span className="text-ink min-w-0 break-words">{ev.summary}</span>
-        </li>
-      ))}
+      {events.map((ev) => {
+        const body = (
+          <>
+            <span className="size-2 rounded-full shrink-0 translate-y-[-1px]" style={{ background: ev.color }} aria-hidden />
+            <span className="text-ink-soft tabular-nums shrink-0 text-xs w-[6.5rem]">{eventTime(ev, date)}</span>
+            <span className="min-w-0 break-words">
+              <span className="text-ink">{ev.summary}</span>
+              {ev.location && <span className="block text-xs text-ink-soft">{ev.location}</span>}
+            </span>
+          </>
+        );
+        return (
+          <li key={ev.id} className="text-sm" title={ev.calendar}>
+            {ev.eventId && onOpen ? (
+              <button type="button" className="flex items-baseline gap-2.5 w-full text-left rounded hover:bg-rule/40 -mx-1 px-1" onClick={() => onOpen(ev.eventId!)}>
+                {body}
+              </button>
+            ) : (
+              <span className="flex items-baseline gap-2.5">{body}</span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

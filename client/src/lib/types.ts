@@ -21,6 +21,10 @@ export interface CalendarEvent {
   allDay: boolean;
   color: string;
   calendar: string;
+  /** Solo gli eventi creati nell'app: si aprono (e, se tuoi, si modificano). */
+  eventId?: string;
+  location?: string;
+  owned?: boolean;
 }
 
 export interface Weather {

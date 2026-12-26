@@ -1,4 +1,5 @@
 import { and, asc, between, eq, sql } from 'drizzle-orm';
+import { withAppEvents } from '../services/appEvents.js';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
 import { dailyAttachments, dailyPages, dailySketches, dailyTasks, frasiDelGiorno, santiDelGiorno, userSettings } from '../db/schema.js';
@@ -63,7 +64,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
               .orderBy(asc(dailyTasks.pageDate), asc(dailyTasks.position), asc(dailyTasks.createdAt))
           : [],
         withEvents
-          ? db.execute<{ summary: string; start_at: string; end_at: string; is_all_day: boolean; color: string; feed_name: string }>(sql`
+          ? withAppEvents(db.execute<{ summary: string; start_at: string; end_at: string; is_all_day: boolean; color: string; feed_name: string }>(sql`
               SELECT e.summary, e.start_at, e.end_at, e.is_all_day, f.color, f.name AS feed_name
               FROM calendar_events e
               JOIN calendar_feeds f ON f.id = e.feed_id AND f.user_id = e.user_id
@@ -76,7 +77,7 @@ export async function printRoutes(app: FastifyInstance): Promise<void> {
                            OR e.start_at >= ${rangeStart.toISOString()}::timestamptz))
                 )
               ORDER BY e.is_all_day DESC, e.start_at ASC
-              LIMIT ${MAX_EVENTS}`)
+              LIMIT ${MAX_EVENTS}`), userId, from, to)
           : [],
         (settings?.showSaint ?? true) ? db.select().from(santiDelGiorno) : [],
         (settings?.showQuote ?? true) ? db.select().from(frasiDelGiorno) : [],

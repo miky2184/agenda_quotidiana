@@ -19,6 +19,7 @@ import { reminderRoutes } from './routes/reminders.js';
 import { pushRoutes } from './routes/push.js';
 import { taskRoutes } from './routes/tasks.js';
 import { calendarRoutes } from './routes/calendar.js';
+import { appEventRoutes } from './routes/appEvents.js';
 import { libraryRoutes } from './routes/library.js';
 import { printRoutes } from './routes/print.js';
 import { attachmentRoutes } from './routes/attachments.js';
@@ -70,6 +71,7 @@ export async function buildApp() {
   await app.register(pushRoutes);
   await app.register(taskRoutes);
   await app.register(calendarRoutes);
+  await app.register(appEventRoutes);
   await app.register(libraryRoutes);
   await app.register(printRoutes);
   await app.register(attachmentRoutes);

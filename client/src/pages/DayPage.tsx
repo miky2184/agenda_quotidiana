@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { EventEditor } from '../components/EventEditor';
 import type { Editor, JSONContent } from '@tiptap/react';
 import { AppHeader } from '../components/AppHeader';
 import { DayTasks } from '../components/DayTasks';
@@ -275,6 +276,9 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
 
   // Contesto del giorno e memoria: cache locale subito, poi rete (offline resta l'ultima copia).
   const { data: ctx, refresh: refreshCtx } = useCachedApi<DailyContext>(`/api/daily-context/${date}`);
+  const [eventOpen, setEventOpen] = useState<{ id: string | null } | null>(null);
+  // Eventi creati, cambiati o condivisi da un altro dispositivo o familiare.
+  useLiveEvents((ev) => ev.type === 'events', () => void refreshCtx().catch(() => {}), 500);
   const { data: memory, refresh: refreshMemory } = useCachedApi<PageMemory>(`/api/pages/${date}/memory`);
   // Link salvati in Da leggere in questo giorno.
   const { data: dayLinks, refresh: refreshLinks } = useCachedApi<LinkList>(`/api/links?date=${date}`);
@@ -386,10 +390,28 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
 
             <div className="editorial-rule my-6"><span className="text-[8px]">◆</span></div>
 
-            {ctx && ctx.events.length > 0 && (
-              <LeftSection storageKey="day-events" title="Calendario" count={ctx.events.length}>
-                <EventList events={ctx.events} date={date} />
+            {ctx && (
+              <LeftSection
+                storageKey="day-events"
+                title="Calendario"
+                count={ctx.events.length}
+                action={
+                  <button type="button" className="btn-ghost !p-1 text-ink-soft hover:text-accent" onClick={() => setEventOpen({ id: null })} aria-label="Nuovo evento" title="Nuovo evento">
+                    <Plus size={15} />
+                  </button>
+                }
+              >
+                {ctx.events.length > 0 ? (
+                  <EventList events={ctx.events} date={date} onOpen={(id) => setEventOpen({ id })} />
+                ) : (
+                  <button type="button" className="text-sm text-ink-soft hover:text-accent" onClick={() => setEventOpen({ id: null })}>
+                    + Aggiungi un evento
+                  </button>
+                )}
               </LeftSection>
+            )}
+            {eventOpen && user && (
+              <EventEditor date={date} eventId={eventOpen.id} me={user.id} onClose={() => setEventOpen(null)} onSaved={() => void refreshCtx().catch(() => {})} />
             )}
 
             <LeftSection
@@ -555,7 +577,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
 }
 
 /** Sezione della pagina sinistra con titolo; comprimibile in colonna singola. */
-function LeftSection({ storageKey, title, count, children }: { storageKey: string; title: string; count?: number; children: ReactNode }) {
+function LeftSection({ storageKey, title, count, action, children }: { storageKey: string; title: string; count?: number; action?: ReactNode; children: ReactNode }) {
   const key = `agenda:collapse:${storageKey}`;
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(key) === '1');
   const toggle = () =>
@@ -571,6 +593,7 @@ function LeftSection({ storageKey, title, count, children }: { storageKey: strin
           {!!count && <span className="text-[10px] font-semibold rounded-full bg-accent/10 text-accent px-1.5">{count}</span>}
           <ChevronDown size={14} className={`spread:hidden text-ink-soft transition-transform ${collapsed ? '-rotate-90' : ''}`} />
         </button>
+        {action && <span className="ml-auto">{action}</span>}
       </h3>
       <div className={collapsed ? 'hidden spread:block' : ''}>{children}</div>
     </section>

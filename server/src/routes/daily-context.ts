@@ -1,4 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
+import { withAppEvents } from '../services/appEvents.js';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
 import { frasiDelGiorno, santiDelGiorno, userSettings } from '../db/schema.js';
@@ -37,7 +38,7 @@ export async function dailyContextRoutes(app: FastifyInstance): Promise<void> {
             return null;
           })
         : null,
-      db.execute<{
+      withAppEvents(db.execute<{
         id: string; summary: string; start_at: string; end_at: string; is_all_day: boolean; color: string; feed_name: string;
       }>(sql`
         SELECT e.id, e.summary, e.start_at, e.end_at, e.is_all_day, f.color, f.name AS feed_name
@@ -53,7 +54,7 @@ export async function dailyContextRoutes(app: FastifyInstance): Promise<void> {
                      OR e.start_at >= (${date}::date::timestamp AT TIME ZONE ${APP_TZ})))
           )
         ORDER BY e.is_all_day DESC, e.start_at ASC
-        LIMIT 100`),
+        LIMIT 100`), userId, date, date),
     ]);
 
     return {
@@ -69,6 +70,8 @@ export async function dailyContextRoutes(app: FastifyInstance): Promise<void> {
         allDay: e.is_all_day,
         color: e.color,
         calendar: e.feed_name,
+        // Eventi creati nell'app: si aprono e (se tuoi) si modificano.
+        ...('event_id' in e && e.event_id ? { eventId: e.event_id, location: e.location ?? '', owned: !!e.owned } : {}),
       })),
     };
   });

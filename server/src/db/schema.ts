@@ -334,6 +334,45 @@ export const calendarEvents = pgTable(
   (t) => [unique().on(t.feedId, t.externalUid, t.startAt)],
 );
 
+/** Eventi creati nell'app: del proprietario e di chi li condivide (app_event_members). */
+export const appEvents = pgTable('app_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  location: text('location').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  /** Tutto il giorno: mezzanotte UTC della data di inizio / del giorno dopo la fine (come i feed .ics). */
+  startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+  endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+  allDay: boolean('all_day').notNull().default(false),
+  recurrence: text('recurrence', { enum: ['none', 'daily', 'weekly', 'monthly', 'yearly'] }).notNull().default('none'),
+  until: date('until'),
+  alertMinutes: integer('alert_minutes'),
+  nextAlertAt: timestamp('next_alert_at', { withTimezone: true }),
+  nextAlertOcc: timestamp('next_alert_occ', { withTimezone: true }),
+  color: text('color').notNull().default('#2F6F5E'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const appEventMembers = pgTable(
+  'app_event_members',
+  {
+    eventId: uuid('event_id').notNull().references(() => appEvents.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] })],
+);
+
+/** Link .ics personale (Calendario dell'iPhone): nel database solo l'impronta SHA-256. */
+export const eventFeedTokens = pgTable('event_feed_tokens', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenHint: text('token_hint').notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
 // 10. Tabelle statiche condivise --------------------------------------------
 export const santiDelGiorno = pgTable(
   'santi_del_giorno',
