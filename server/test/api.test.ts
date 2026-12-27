@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { doc, P, readZip } from './helpers.js';
+import { doc, makePdf, P, readZip } from './helpers.js';
 
 // L'OCR (Tesseract) non serve qui e continuerebbe a girare dopo la fine dei test.
 vi.mock('../src/services/ocr.js', () => ({ kickOcr: () => {} }));
@@ -143,6 +143,85 @@ describe.skipIf(!DB_URL)('API', () => {
     expect(JSON.stringify(list)).not.toContain(res.json().id);
   });
 
+  const uploadDoc = (cookie: string, name: string, data: Buffer, date = DATE) => {
+    const boundary = '----agendadoc';
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`),
+      data,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    return app.inject({
+      method: 'POST',
+      url: `/api/documents?date=${date}`,
+      payload: body,
+      headers: { cookie, 'content-type': `multipart/form-data; boundary=${boundary}` },
+    });
+  };
+
+  it('documenti: PDF letto e cercabile, servito isolato e solo al proprietario', async () => {
+    const res = await uploadDoc(admin, 'Bolletta luce.pdf', makePdf(['Bolletta luce dicembre', 'Totale 84,20 euro fornitura']));
+    expect(res.statusCode).toBe(201);
+    const pdf = res.json();
+    expect(pdf).toMatchObject({ fileName: 'Bolletta luce.pdf', mimeType: 'application/pdf', textStatus: 'pending' });
+
+    // L'estrazione gira in background: si aspetta che finisca.
+    let item: { textStatus: string; pages: number | null } | undefined;
+    for (let i = 0; i < 50; i++) {
+      item = (await call(admin, 'GET', `/api/documents?date=${DATE}`)).json().items.find((d: { id: string }) => d.id === pdf.id);
+      if (item?.textStatus !== 'pending') break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(item).toMatchObject({ textStatus: 'done', pages: 1 });
+
+    const found = (await call(admin, 'GET', '/api/search?q=fornitura')).json();
+    expect(found.docs).toHaveLength(1);
+    expect(found.docs[0]).toMatchObject({ id: pdf.id, date: DATE, fileName: 'Bolletta luce.pdf' });
+    expect(found.docs[0].snippet).toContain('\u0001fornitura\u0002');
+    expect((await call(admin, 'GET', '/api/search?q=fornitura&in=pages')).json().docs).toHaveLength(0);
+    expect((await call(anna, 'GET', '/api/search?q=fornitura')).json().docs).toHaveLength(0);
+
+    const file = await call(admin, 'GET', `/api/documents/${pdf.id}/file`);
+    expect(file.statusCode).toBe(200);
+    expect(file.headers['content-type']).toBe('application/pdf');
+    expect(file.headers['content-disposition']).toMatch(/^inline; filename="Bolletta luce.pdf"/);
+    expect(file.headers['x-content-type-options']).toBe('nosniff');
+    expect(file.headers['content-security-policy']).toBeUndefined();
+    expect(file.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await call(admin, 'GET', `/api/documents/${pdf.id}/file?download=1`)).headers['content-disposition']).toMatch(/^attachment/);
+    expect((await call(anna, 'GET', `/api/documents/${pdf.id}/file`)).statusCode).toBe(404);
+    expect((await call(anna, 'PATCH', `/api/documents/${pdf.id}`, { caption: 'mio' })).statusCode).toBe(404);
+    expect((await call(anna, 'DELETE', `/api/documents/${pdf.id}`)).statusCode).toBe(404);
+
+    const cap = await call(admin, 'PATCH', `/api/documents/${pdf.id}`, { caption: '  Enel, da pagare  ' });
+    expect(cap.json().caption).toBe('Enel, da pagare');
+    expect((await call(admin, 'GET', '/api/search?q=enel')).json().docs).toHaveLength(1);
+  });
+
+  it('documenti: Office e testo accettati, HTML ed eseguibili rifiutati, eliminazione del file', async () => {
+    const docx = await uploadDoc(admin, 'Contratto.docx', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0, 0]));
+    expect(docx.statusCode).toBe(201);
+    expect(docx.json()).toMatchObject({ textStatus: 'none', fileName: 'Contratto.docx' });
+    const dl = await call(admin, 'GET', `/api/documents/${docx.json().id}/file`);
+    expect(dl.headers['content-disposition']).toMatch(/^attachment/);
+    expect(dl.headers['content-security-policy']).toMatch(/^sandbox/);
+
+    const txt = await uploadDoc(admin, 'note.txt', Buffer.from('codice wifi ospiti'));
+    expect(txt.statusCode).toBe(201);
+    expect(txt.json().mimeType).toBe('text/plain; charset=utf-8');
+
+    expect((await uploadDoc(admin, 'pagina.html', Buffer.from('<html><script>alert(1)</script></html>'))).statusCode).toBe(415);
+    expect((await uploadDoc(admin, 'setup.exe', Buffer.from('MZ\x90\x00binario'))).statusCode).toBe(415);
+    expect((await uploadDoc(admin, 'finto.pdf', Buffer.from('<svg onload="x"/>'))).statusCode).toBe(415);
+    expect((await call(admin, 'GET', '/api/documents?date=ieri')).statusCode).toBe(400);
+
+    const { config } = await import('../src/config.js');
+    const dir = `${config.uploadsDir}/documents`;
+    const before = (await fs.readdir(dir, { recursive: true })).length;
+    expect((await call(admin, 'DELETE', `/api/documents/${txt.json().id}`)).statusCode).toBe(204);
+    expect((await fs.readdir(dir, { recursive: true })).length).toBe(before - 1);
+    expect((await call(admin, 'GET', `/api/documents/${txt.json().id}/file`)).statusCode).toBe(404);
+  });
+
   it('esportazione: archivio ZIP completo dei propri dati, e solo di quelli', async () => {
     const res = await call(admin, 'GET', '/api/export');
     expect(res.statusCode).toBe(200);
@@ -154,6 +233,10 @@ describe.skipIf(!DB_URL)('API', () => {
     expect(md).toMatch(/^# Venerdì 25 dicembre 2026/);
     expect(md).toContain('pranzo dalla zia con le lasagne');
     expect(md).toContain('## Foto');
+    expect(files.get(`documenti/${DATE}/Bolletta luce.pdf`)?.subarray(0, 5).toString()).toBe('%PDF-');
+    const docsJson = JSON.parse(files.get('dati/documenti.json')!.toString());
+    expect(docsJson.map((d: { fileName: string }) => d.fileName).sort()).toEqual(['Bolletta luce.pdf', 'Contratto.docx']);
+    expect(JSON.stringify(docsJson)).not.toContain('filePath');
     const photos = [...files.keys()].filter((k) => k.startsWith(`foto/${DATE}/`));
     expect(photos).toHaveLength(1);
     expect(files.get(photos[0]!)!.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8])); // JPEG

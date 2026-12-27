@@ -128,6 +128,9 @@ Su GitHub la stessa suite gira a ogni PR e a ogni push su `main` (`.github/workf
 | GET | `/api/attachments/:id/file` · `/api/attachments/:id/thumb` | immagine (2048 px) e miniatura (640 px), solo per il proprietario |
 | PATCH/DELETE | `/api/attachments/:id` | didascalia e *non stampare* / elimina foto e file |
 | POST | `/api/attachments/:id/ocr` | rilancia l'OCR fallito |
+| GET/POST | `/api/documents?date=` | documenti del giorno / allega un documento (multipart, max 25 MB: PDF, Word, Excel, PowerPoint, OpenDocument, testo, CSV) |
+| GET | `/api/documents/:id/file[?download=1]` | file originale, solo per il proprietario: PDF e testo si aprono nel browser (sandbox), il resto si scarica |
+| PATCH/DELETE | `/api/documents/:id` | nota sul documento / elimina documento e file |
 | POST | `/api/sketches` | nuovo schizzo (`{date, data, hideInPrint}`) |
 | GET/PATCH/DELETE | `/api/sketches/:id` | tratti dello schizzo / modifica / elimina |
 | GET | `/api/sketches/:id/svg` | SVG generato dal server (ETag) |
@@ -218,6 +221,14 @@ Oltre ai calendari `.ics` in sola lettura, gli eventi si creano nell'agenda: nel
 - **Dispositivi collegati**: nella stessa sezione, ogni accesso con tipo di dispositivo e browser, ultimo accesso e indirizzo. Un dispositivo perso o sconosciuto si scollega a distanza (anche le sue connessioni in tempo reale si chiudono), oppure *Scollega tutti gli altri*.
 - **Password dimenticata**: in *Amministrazione → Familiari* l'amministratore genera una **password provvisoria** (tipo `abcd-efgh-jkmn`, mostrata una volta sola, da dettare o mandare). Tutti i dispositivi di quel familiare escono; al primo accesso deve sceglierne una sua, e finché non lo fa il server accetta solo il cambio password. Dalla stessa scheda si scollegano tutti i dispositivi di un familiare (telefono perso).
 - La migrazione `0016` aggiunge alle sessioni un identificativo pubblico, l'ultimo accesso e l'indirizzo, e agli utenti la password provvisoria: parte da sola all'avvio. Le sessioni già aperte restano valide.
+
+## Documenti allegati
+
+- Nella pagina del giorno, la graffetta allega PDF, ricevute, documenti Word/Excel/PowerPoint/OpenDocument e file di testo o CSV (anche più file o trascinandoli), fino a 25 MB l'uno.
+- Il tipo si riconosce dal contenuto del file, non dal nome: HTML, SVG, eseguibili e archivi sono rifiutati. I file si scaricano solo dal proprietario, con `nosniff`; testo e Office anche con una Content-Security-Policy `sandbox` (i PDF no, altrimenti i browser non li mostrano).
+- Il testo dei PDF (quelli con testo vero, non le scansioni) e dei file di testo viene estratto in background ed entra nella ricerca (tipo *Documenti*), nell'indice di *Chiedi alla tua Agenda* e nell'esportazione (`documenti/<data>/` e `dati/documenti.json`). Dei file Office si conservano nome e nota.
+- I file stanno in `UPLOADS_DIR/documents/<utente>/`: il backup della cartella degli upload li include già.
+- La migrazione `0017` crea la tabella `daily_documents`: parte da sola all'avvio.
 
 ## Ricerca con filtri
 
@@ -427,7 +438,7 @@ Due livelli, complementari.
 
 **1. Backup notturno del server** (`deploy/backup.sh`): ogni notte crea in `/srv/agenda/backups/AAAA-MM-GG_HHMM/`
 - `db.dump`: `pg_dump` del database in formato custom, verificato con `pg_restore --list` subito dopo;
-- `uploads/`: foto, schizzi e chiavi VAPID delle notifiche. I file già presenti nel backup precedente sono hard link, quindi ogni notte occupa solo lo spazio delle foto nuove.
+- `uploads/`: foto, documenti allegati, schizzi e chiavi VAPID delle notifiche. I file già presenti nel backup precedente sono hard link, quindi ogni notte occupa solo lo spazio delle foto nuove.
 
 Tiene gli ultimi 14 backup e il primo di ogni mese per 12 mesi. Installazione sul NUC (dalla cartella del repository):
 

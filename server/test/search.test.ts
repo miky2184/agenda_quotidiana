@@ -8,7 +8,7 @@ describe('ricerca', () => {
   });
 
   it('filtri: periodo e tipi di risultato', () => {
-    expect(parseFilters({})).toEqual({ from: null, to: null, kinds: new Set(['pages', 'tasks', 'photos', 'links']) });
+    expect(parseFilters({})).toEqual({ from: null, to: null, kinds: new Set(['pages', 'tasks', 'photos', 'docs', 'links']) });
     expect(parseFilters({ from: '2026-01-01', to: '2026-12-31', in: 'pages, links' })).toEqual({ from: '2026-01-01', to: '2026-12-31', kinds: new Set(['pages', 'links']) });
     expect(parseFilters({ from: '2026-02-30' })).toEqual({ error: 'Data non valida' });
     expect(parseFilters({ from: '2026-12-31', to: '2026-01-01' })).toEqual({ error: 'La data di inizio viene dopo quella di fine' });

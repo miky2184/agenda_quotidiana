@@ -12,6 +12,7 @@ import { processDueReminders } from './services/reminders.js';
 import { flushListNotifications, processDueDigests } from './services/notifications.js';
 import { processEventAlerts } from './services/appEvents.js';
 import { kickOcr } from './services/ocr.js';
+import { kickDocuments } from './services/documents.js';
 import { purgeOrphanSketches } from './routes/sketches.js';
 import { initAi, kickAiIndex } from './services/aiIndex.js';
 
@@ -44,6 +45,8 @@ cron.schedule('* * * * *', () => void processEventAlerts(app.log).catch((e) => a
 
 // OCR delle foto: riprende quelle rimaste in coda (riavvio) e ricontrolla ogni 10 minuti.
 setTimeout(() => kickOcr(app.log), 5_000).unref();
+// Documenti rimasti da leggere (riavvio durante l'estrazione del testo).
+setTimeout(() => kickDocuments(app.log), 8_000).unref();
 cron.schedule('*/10 * * * *', () => kickOcr(app.log), { noOverlap: true });
 
 // Schizzi tolti dagli appunti da più di una settimana: pulizia notturna.

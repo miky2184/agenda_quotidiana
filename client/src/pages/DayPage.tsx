@@ -18,9 +18,10 @@ import type { PlaceAttrs } from '../lib/places';
 import { AgendaEditor } from '../editor/AgendaEditor';
 import { EditorToolbar, KeyboardToolbar } from '../editor/EditorToolbar';
 import { PhotoGallery, type GalleryControl } from '../components/PhotoGallery';
+import { DocumentList, type DocumentsControl } from '../components/DocumentList';
 import { VoiceRecorder } from '../components/VoiceRecorder';
 import { SketchEditor, type SketchMeta } from '../sketch/SketchEditor';
-import { BookmarkCheck, History, ImagePlus, LayoutTemplate, Mic, PencilLine, X } from 'lucide-react';
+import { BookmarkCheck, History, ImagePlus, LayoutTemplate, Mic, Paperclip, PencilLine, X } from 'lucide-react';
 import { Popover } from '../components/Popover';
 import { isoWeekday, templateForDate, weekdaysLabel, type PageTemplate } from '../lib/templates';
 import { PageHistory } from '../components/PageHistory';
@@ -155,6 +156,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
   };
   // ---- Foto, note vocali e schizzi ----
   const gallery = useRef<GalleryControl | null>(null);
+  const documents = useRef<DocumentsControl | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [sketch, setSketch] = useState<{ id: string | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -265,6 +267,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
     <div className="flex items-center gap-0.5">
       <button className="btn-ghost" onClick={openVoice} aria-label="Nota vocale" title="Nota vocale"><Mic size={18} /></button>
       <button className="btn-ghost" onClick={() => gallery.current?.pick()} aria-label="Foto" title="Foto"><ImagePlus size={18} /></button>
+      <button className="btn-ghost" onClick={() => documents.current?.pick()} aria-label="Allega documento" title="Allega documento"><Paperclip size={18} /></button>
       <button className="btn-ghost" onClick={() => setSketch({ id: null })} aria-label="Schizzo" title="Schizzo"><PencilLine size={18} /></button>
     </div>
   );
@@ -527,6 +530,7 @@ function DayView({ date, parsed }: { date: string; parsed: Date }) {
               )}
             </div>
             <PhotoGallery date={date} controlRef={gallery} />
+            <DocumentList date={date} controlRef={documents} />
             {memory && <Backlinks items={memory.backlinks} />}
           </section>
 

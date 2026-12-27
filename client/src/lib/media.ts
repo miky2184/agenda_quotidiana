@@ -16,7 +16,7 @@ export const sketchSrc = (id: string, v: unknown) => `/api/sketches/${encodeURIC
 export const photoUrl = (id: string, kind: 'thumb' | 'file' = 'thumb') => `/api/attachments/${id}/${kind}`;
 
 /** Upload multipart (stesso origin: il cookie di sessione viaggia da solo). */
-async function upload<T>(path: string, field: string, blob: Blob, filename: string): Promise<T> {
+export async function upload<T>(path: string, field: string, blob: Blob, filename: string): Promise<T> {
   const form = new FormData();
   form.append(field, blob, filename);
   let res: Response;

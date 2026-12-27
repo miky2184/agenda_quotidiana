@@ -91,7 +91,7 @@ export function ownerEventFor(method: string, url: string | undefined): LiveEven
   if (method === 'GET' || method === 'HEAD' || !url) return null;
   if (url.startsWith('/api/tasks') || url.startsWith('/api/recurring')) return 'tasks';
   if (url.startsWith('/api/reminders')) return 'reminders';
-  if (url.startsWith('/api/attachments')) return 'photos';
+  if (url.startsWith('/api/attachments') || url.startsWith('/api/documents')) return 'photos';
   if (url.startsWith('/api/links')) return 'links';
   return null;
 }

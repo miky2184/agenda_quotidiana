@@ -19,7 +19,7 @@ describe('filtri della ricerca', () => {
     expect(searchQuery('', f({ kinds: ['links'] }), today)).toBeNull();
     expect(searchQuery('#viaggi lago', f({}), today)).toBe('q=%23viaggi+lago');
     expect(searchQuery('', f({ period: '7d', kinds: ['pages', 'links'] }), today)).toBe('from=2026-12-20&to=2026-12-26&in=pages%2Clinks');
-    expect(searchQuery('x', f({ kinds: ['pages', 'tasks', 'photos', 'links'] }), today)).toBe('q=x');
+    expect(searchQuery('x', f({ kinds: ['pages', 'tasks', 'photos', 'docs', 'links'] }), today)).toBe('q=x');
   });
 
   it('etichette e riassunti', () => {

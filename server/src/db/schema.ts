@@ -313,6 +313,34 @@ export const dailySketches = pgTable(
   ],
 );
 
+/** Documenti allegati al giorno: file originale (scaricabile) e testo estratto per la ricerca. */
+export const dailyDocuments = pgTable(
+  'daily_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    pageDate: date('page_date').notNull(),
+    filePath: text('file_path').notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    caption: text('caption').notNull().default(''),
+    textContent: text('text_content').notNull().default(''),
+    textStatus: text('text_status', { enum: ['pending', 'done', 'none', 'failed'] }).notNull().default('pending'),
+    pages: integer('pages'),
+    textVector: tsvector('text_vector').generatedAlwaysAs(
+      sql`to_tsvector('italian', coalesce(text_content, '') || ' ' || coalesce(caption, '') || ' ' || coalesce(file_name, ''))`,
+    ),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.userId, t.pageDate],
+      foreignColumns: [dailyPages.userId, dailyPages.pageDate],
+    }).onDelete('cascade'),
+  ],
+);
+
 // 9. Calendari .ics ----------------------------------------------------------
 export const calendarFeeds = pgTable('calendar_feeds', {
   id: uuid('id').primaryKey().defaultRandom(),
