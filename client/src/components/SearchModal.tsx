@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { BookmarkPlus, CalendarRange, CheckSquare, ChevronDown, CornerDownLeft, ExternalLink, History, Search, Sparkles, Square, Trash2, WifiOff, X } from 'lucide-react';
+import { BookmarkPlus, CalendarRange, CheckSquare, ChevronDown, CornerDownLeft, ExternalLink, History, Search, Sparkles, Square, Trash2, WifiOff, X, Paperclip } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { searchStore, useSearchOpen } from '../lib/searchStore';
 import { parseISODate, weekdayName } from '../lib/dates';
@@ -41,6 +41,13 @@ interface PhotoHit {
   date: string;
   snippet: string;
 }
+interface DocHit {
+  id: string;
+  date: string;
+  fileName: string;
+  mimeType: string;
+  snippet: string;
+}
 interface LinkHit {
   id: string;
   date: string;
@@ -54,9 +61,10 @@ interface Results {
   pages: PageHit[];
   tasks: TaskHit[];
   photos?: PhotoHit[];
+  docs?: DocHit[];
   links?: LinkHit[];
 }
-type Hit = { kind: 'page'; hit: PageHit } | { kind: 'task'; hit: TaskHit } | { kind: 'photo'; hit: PhotoHit } | { kind: 'link'; hit: LinkHit };
+type Hit = { kind: 'page'; hit: PageHit } | { kind: 'task'; hit: TaskHit } | { kind: 'photo'; hit: PhotoHit } | { kind: 'doc'; hit: DocHit } | { kind: 'link'; hit: LinkHit };
 interface IndexItem {
   name: string;
 }
@@ -182,6 +190,7 @@ function SearchDialog() {
       ...(res?.pages ?? []).map((hit) => ({ kind: 'page' as const, hit })),
       ...(res?.tasks ?? []).map((hit) => ({ kind: 'task' as const, hit })),
       ...(res?.photos ?? []).map((hit) => ({ kind: 'photo' as const, hit })),
+      ...(res?.docs ?? []).map((hit) => ({ kind: 'doc' as const, hit })),
       ...(res?.links ?? []).map((hit) => ({ kind: 'link' as const, hit })),
     ],
     [res],
@@ -480,14 +489,14 @@ function SearchDialog() {
                       </ul>
                     </div>
                   )}
-                  <p>Cerca in tutti gli anni: appunti, attività, testo delle foto e link salvati.</p>
+                  <p>Cerca in tutti gli anni: appunti, attività, testo delle foto, documenti e link salvati.</p>
                   <p>
                     Filtra scrivendo <span className="tag-chip">#tag</span> o <span className="mention-chip">@persona</span>, anche insieme alle parole, o scegli un periodo.
                   </p>
                 </div>
               )}
-              {!error && active && res && !words.length && (filters.kinds.length === 0 || filters.kinds.some((k) => k === 'tasks' || k === 'photos')) && (
-                <p className="px-5 pt-3 text-[11px] text-ink-soft">Senza parole cerco appunti e link: per attività e foto scrivi cosa cercare.</p>
+              {!error && active && res && !words.length && (filters.kinds.length === 0 || filters.kinds.some((k) => k === 'tasks' || k === 'photos' || k === 'docs')) && (
+                <p className="px-5 pt-3 text-[11px] text-ink-soft">Senza parole cerco appunti e link: per attività, foto e documenti scrivi cosa cercare.</p>
               )}
               {!error && res && !hits.length && !loading && (
                 <p className="px-5 py-6 text-sm italic text-ink-soft">Nessun risultato{q.trim() ? ` per “${q.trim()}”` : ''}{filters.period !== 'all' ? ` (${periodLabel(filters).toLocaleLowerCase('it-IT')})` : ''}.</p>
@@ -550,6 +559,27 @@ function SearchDialog() {
                           <span className="min-w-0">
                             <span className="block text-sm">{dateLabel(ph.date)}</span>
                             <span className="search-snippet block mt-0.5 text-sm text-ink-soft line-clamp-2">{highlight(ph.snippet, words)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {(res!.docs?.length ?? 0) > 0 && <li className="section-label px-5 pt-3 pb-1" role="presentation">Documenti</li>}
+                  {res!.docs?.map((d) => {
+                    idx++;
+                    const i = idx;
+                    return (
+                      <li key={`d${d.id}`} role="option" aria-selected={sel === i}>
+                        <button
+                          className={`w-full text-left px-5 py-2 flex items-start gap-2.5 ${sel === i ? 'bg-accent/10' : 'hover:bg-rule/40'}`}
+                          onMouseEnter={() => setSel(i)}
+                          onClick={() => go({ kind: 'doc', hit: d })}
+                        >
+                          <Paperclip size={15} className="mt-0.5 text-accent shrink-0" />
+                          <span className="min-w-0">
+                            <span className="search-snippet block text-sm truncate">{highlight(d.fileName, words)}</span>
+                            {d.snippet.trim() && <span className="search-snippet block text-sm text-ink-soft line-clamp-2">{highlight(d.snippet, words)}</span>}
+                            <span className="block text-[11px] text-ink-soft">{fmtDate.format(parseISODate(d.date)!)}</span>
                           </span>
                         </button>
                       </li>

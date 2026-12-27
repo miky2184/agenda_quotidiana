@@ -34,7 +34,7 @@ export function parseQuery(raw: string): ParsedQuery {
   return { text: words.length ? text : '', words, tags, mentions };
 }
 
-export const SEARCH_KINDS = ['pages', 'tasks', 'photos', 'links'] as const;
+export const SEARCH_KINDS = ['pages', 'tasks', 'photos', 'docs', 'links'] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 export interface SearchFilters {
@@ -67,6 +67,7 @@ function inPeriod(column: string, f: SearchFilters): SQL {
 type PageHit = { date: string; snippet: string; tags: string[]; mentions: string[] };
 type TaskHit = { id: string; date: string; title: string; isCompleted: boolean };
 type PhotoHit = { id: string; date: string; snippet: string };
+type DocHit = { id: string; date: string; fileName: string; mimeType: string; snippet: string };
 type LinkHit = { id: string; date: string; url: string; title: string; siteName: string; note: string; read: boolean };
 
 const savedSchema = z
@@ -76,7 +77,7 @@ const savedSchema = z
     period: z.enum(['all', '7d', '30d', '365d', 'year', 'custom']).default('all'),
     from: z.string().nullable().optional(),
     to: z.string().nullable().optional(),
-    kinds: z.array(z.enum(SEARCH_KINDS)).max(4).default([]),
+    kinds: z.array(z.enum(SEARCH_KINDS)).max(SEARCH_KINDS.length).default([]),
   })
   .strict();
 const MAX_SAVED = 30;
@@ -104,7 +105,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
       const f = parseFilters(req.query);
       if ('error' in f) return reply.code(400).send({ error: f.error });
       const { text, words, tags, mentions } = parseQuery(req.query.q ?? '');
-      const none = { pages: [] as PageHit[], tasks: [] as TaskHit[], photos: [] as PhotoHit[], links: [] as LinkHit[] };
+      const none = { pages: [] as PageHit[], tasks: [] as TaskHit[], photos: [] as PhotoHit[], docs: [] as DocHit[], links: [] as LinkHit[] };
       const hasPeriod = !!(f.from || f.to);
       if (!words.length && !tags.length && !mentions.length && !hasPeriod) return none;
 
@@ -195,6 +196,21 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
                 ORDER BY ts_rank(a.ocr_vector, q.tsq) DESC, a.page_date DESC
                 LIMIT 12`);
 
+        // Documenti: testo estratto (PDF, file di testo), descrizione e nome del file.
+        const docs =
+          filtered || !f.kinds.has('docs')
+            ? []
+            : await tx.execute<DocHit>(sql`
+                WITH q AS (SELECT to_tsquery('italian', ${tsq}) AS tsq)
+                SELECT d.id, d.page_date::text AS date, d.file_name AS "fileName", d.mime_type AS "mimeType",
+                       ts_headline('italian', concat_ws(E'\n', nullif(d.caption, ''), d.text_content), q.tsq, ${HEADLINE_OPTS}) AS snippet
+                FROM daily_documents d, q
+                WHERE d.user_id = ${userId}
+                  AND (d.text_vector @@ q.tsq OR d.text_content ILIKE ${like} OR d.caption ILIKE ${like} OR d.file_name ILIKE ${like})
+                  ${inPeriod('d.page_date', f)}
+                ORDER BY ts_rank(d.text_vector, q.tsq) DESC, d.page_date DESC
+                LIMIT 12`);
+
         const links = wantLinks
           ? await tx.execute<LinkHit>(sql`
               SELECT id, saved_on::text AS date, url, title, site_name AS "siteName", note, read_at IS NOT NULL AS read
@@ -206,7 +222,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
               LIMIT 12`)
           : [];
 
-        return { pages: [...pages], tasks: [...tasks], photos: [...photos], links: [...links] };
+        return { pages: [...pages], tasks: [...tasks], photos: [...photos], docs: [...docs], links: [...links] };
       });
     },
   );

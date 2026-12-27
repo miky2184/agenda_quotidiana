@@ -21,6 +21,7 @@ import { taskRoutes } from './routes/tasks.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { appEventRoutes } from './routes/appEvents.js';
 import { accountRoutes } from './routes/account.js';
+import { documentRoutes } from './routes/documents.js';
 import { libraryRoutes } from './routes/library.js';
 import { printRoutes } from './routes/print.js';
 import { attachmentRoutes } from './routes/attachments.js';
@@ -74,6 +75,7 @@ export async function buildApp() {
   await app.register(calendarRoutes);
   await app.register(appEventRoutes);
   await app.register(accountRoutes);
+  await app.register(documentRoutes);
   await app.register(libraryRoutes);
   await app.register(printRoutes);
   await app.register(attachmentRoutes);

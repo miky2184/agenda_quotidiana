@@ -8,6 +8,7 @@ import { db } from '../db/client.js';
 import {
   calendarFeeds,
   dailyAttachments,
+  dailyDocuments,
   dailyPages,
   dailySketches,
   dailyTasks,
@@ -243,6 +244,37 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
     await zip.addFile(`pagine/${p.date.slice(0, 4)}/${p.date}.md`, md, { mtime: new Date(p.updatedAt) });
   }
 
+  // 2b. Documenti allegati, con il loro nome (un nome ripetuto nello stesso giorno prende l'id davanti).
+  const documents = await db
+    .select({
+      id: dailyDocuments.id,
+      date: dailyDocuments.pageDate,
+      filePath: dailyDocuments.filePath,
+      fileName: dailyDocuments.fileName,
+      mimeType: dailyDocuments.mimeType,
+      sizeBytes: dailyDocuments.sizeBytes,
+      caption: dailyDocuments.caption,
+      createdAt: dailyDocuments.createdAt,
+    })
+    .from(dailyDocuments)
+    .where(eq(dailyDocuments.userId, userId))
+    .orderBy(asc(dailyDocuments.pageDate), asc(dailyDocuments.createdAt));
+  const docNames = new Set<string>();
+  const docOut = [];
+  for (const d of documents) {
+    let name = `documenti/${d.date}/${d.fileName}`;
+    if (docNames.has(name)) name = `documenti/${d.date}/${d.id.slice(0, 8)}-${d.fileName}`;
+    docNames.add(name);
+    try {
+      await zip.addFile(name, await fsp.readFile(absUpload(d.filePath)), { mtime: new Date(d.createdAt) });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      missing.push(name);
+    }
+    const { filePath: _f, ...rest } = d;
+    docOut.push({ ...rest, file: name });
+  }
+
   // 2. Foto (già JPEG: si archiviano senza ricomprimere), una alla volta.
   for (const f of photos) {
     const name = `foto/${f.date}/${f.id}.jpg`;
@@ -271,6 +303,7 @@ export async function writeUserExport(userId: string, zip: ZipWriter): Promise<v
   const meta = { format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), user: { username: user.username, displayName: user.displayName, createdAt: user.createdAt } };
   await zip.addFile('dati/info.json', json(meta));
   await zip.addFile('dati/pagine.json', json(pages));
+  await zip.addFile('dati/documenti.json', json(docOut));
   await zip.addFile('dati/foto.json', json(photos.map(({ filePath: _f, ...f }) => ({ ...f, file: `foto/${f.date}/${f.id}.jpg` }))));
   await zip.addFile('dati/schizzi.json', json(sketches.map(({ svgPreview: _s, ...s }) => ({ ...s, file: sketchFile(s) }))));
   await zip.addFile('dati/attivita.json', json(tasks));

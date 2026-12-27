@@ -209,10 +209,17 @@ async function indexPages(pages: DirtyPage[]): Promise<void> {
     const photos = await sql<{ id: string; caption: string | null; ocr_text: string }[]>`
       SELECT id, caption, ocr_text FROM daily_attachments
       WHERE user_id = ${p.user_id} AND page_date = ${p.date} ORDER BY created_at`;
+    // Documenti allegati: come le foto, con il nome del file accanto alla descrizione.
+    const docs = await sql<{ id: string; caption: string; file_name: string; text_content: string }[]>`
+      SELECT id, caption, file_name, text_content FROM daily_documents
+      WHERE user_id = ${p.user_id} AND page_date = ${p.date} ORDER BY created_at`;
     const chunks = buildChunks(
       p.date,
       aiText(p.content_json),
-      photos.map((r) => ({ id: r.id, caption: r.caption, ocrText: r.ocr_text })),
+      [
+        ...photos.map((r) => ({ id: r.id, caption: r.caption, ocrText: r.ocr_text })),
+        ...docs.map((d) => ({ id: d.id, caption: [d.file_name, d.caption].filter(Boolean).join(' · '), ocrText: d.text_content })),
+      ],
       (await getUserTags(p.user_id)).private,
     ).map((c, i) => ({ ...c, index: i, hash: hashChunk(c) }));
     const existing = await sql<{ id: string; content_hash: string }[]>`

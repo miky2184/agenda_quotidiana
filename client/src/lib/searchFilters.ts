@@ -14,6 +14,7 @@ export const KINDS = [
   ['pages', 'Appunti'],
   ['tasks', 'Attività'],
   ['photos', 'Foto'],
+  ['docs', 'Documenti'],
   ['links', 'Link'],
 ] as const;
 export type Kind = (typeof KINDS)[number][0];
