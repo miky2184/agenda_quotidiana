@@ -99,7 +99,7 @@ describe('eventi dell’app: iCalendar', () => {
     const ics = buildIcs(
       [
         { ...timed('2026-12-28', '15:30', '16:30'), id: 'a', title: 'Dentista, controllo', location: 'Via Roma; 3', notes: '', updatedAt: now },
-        { ...timed('2026-03-19', '18:00', '19:00', { recurrence: 'weekly', until: '2026-06-30' }), id: 'b', title: 'Palestra', location: '', notes: 'riga 1\nriga 2', updatedAt: now, organizer: 'Anna' },
+        { ...timed('2026-03-19', '18:00', '19:00', { recurrence: 'weekly', until: '2026-06-30' }), id: 'b', title: 'Palestra', location: '', notes: '**riga 1**\nriga ~~2~~', updatedAt: now, organizer: 'Anna' },
         { ...allDay('1980-05-04', '1980-05-05', { recurrence: 'yearly' }), id: 'c', title: 'Compleanno', location: '', notes: '', updatedAt: now },
       ],
       'Agenda',
