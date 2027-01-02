@@ -9,6 +9,7 @@ import { AskAgenda } from './AskAgenda';
 import { useCachedApi } from '../lib/cache';
 import { todayISO } from '../lib/dates';
 import { prettyUrl } from '../lib/links';
+import { stripInline } from '../lib/inlineFormat';
 import {
   fromSaved,
   hasFilters,
@@ -601,7 +602,7 @@ function SearchDialog() {
                           <ExternalLink size={15} className={`mt-0.5 shrink-0 ${l.read ? 'text-ink-soft' : 'text-accent'}`} />
                           <span className="min-w-0">
                             <span className={`search-snippet block text-sm truncate ${l.read ? 'text-ink-soft' : 'text-ink'}`}>{highlight(l.title || prettyUrl(l.url), words)}</span>
-                            {l.note && <span className="search-snippet block text-sm text-ink-soft line-clamp-2">{highlight(l.note, words)}</span>}
+                            {l.note && <span className="search-snippet block text-sm text-ink-soft line-clamp-2">{highlight(stripInline(l.note), words)}</span>}
                             <span className="block text-[11px] text-ink-soft truncate">
                               {l.siteName || prettyUrl(l.url, 40)} · {fmtDate.format(parseISODate(l.date)!)}
                             </span>

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarPlus, MapPin, Trash2, Users, X } from 'lucide-react';
 import { ApiError } from '../lib/api';
 import { alertOptions, draftOf, EVENT_COLORS, eventsApi, moveStart, newDraft, RECURRENCES, type AppEvent, type EventDraft } from '../lib/events';
 import { listsApi, type ListMember } from '../lib/lists';
 import { useOnline } from '../lib/syncStatus';
+import { hasInline } from '../lib/inlineFormat';
+import { FormatBar, FormattedText, formatKeyDown } from './InlineFormat';
 
 const fmtDay = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const dayLabel = (iso: string) => fmtDay.format(new Date(`${iso}T12:00:00`));
@@ -20,6 +22,7 @@ export function EventEditor({ date, eventId, me, onClose, onSaved }: { date: str
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     listsApi.family().then((r) => setFamily(r.users.filter((u) => u.id !== me))).catch(() => {});
@@ -136,7 +139,26 @@ export function EventEditor({ date, eventId, me, onClose, onSaved }: { date: str
               <MapPin size={15} className="text-ink-soft shrink-0" aria-hidden />
               <input className="field w-full !py-1.5" placeholder="Luogo" value={draft.location} maxLength={200} onChange={(e) => set({ location: e.target.value })} aria-label="Luogo" />
             </div>
-            <textarea className="field w-full min-h-[4.5rem]" placeholder="Note" value={draft.notes} maxLength={2000} onChange={(e) => set({ notes: e.target.value })} aria-label="Note" />
+            <div>
+              <textarea
+                ref={notesRef}
+                className="field w-full min-h-[4.5rem]"
+                placeholder="Note"
+                value={draft.notes}
+                maxLength={2000}
+                onChange={(e) => set({ notes: e.target.value })}
+                onKeyDown={(e) => formatKeyDown(e, (notes) => set({ notes }))}
+                aria-label="Note"
+              />
+              <div className="flex items-start gap-2 -mt-0.5">
+                <FormatBar target={notesRef} setValue={(notes) => set({ notes })} className="-ml-1 shrink-0" />
+                {hasInline(draft.notes) && (
+                  <p className="flex-1 min-w-0 pt-1 text-xs text-ink-soft whitespace-pre-wrap break-words line-clamp-3" aria-label="Anteprima delle note">
+                    <FormattedText text={draft.notes} />
+                  </p>
+                )}
+              </div>
+            </div>
 
             <div className="flex items-center gap-2" role="radiogroup" aria-label="Colore">
               {EVENT_COLORS.map((c) => (
@@ -216,7 +238,7 @@ function ReadOnly({ event, onLeave, busy, error }: { event: AppEvent; onLeave: (
         <p className="text-ink-soft">{RECURRENCES.find(([v]) => v === event.recurrence)?.[1]}{event.until ? ` fino al ${dayLabel(event.until)}` : ''}</p>
       )}
       {event.location && <p className="flex items-center gap-1.5"><MapPin size={14} className="text-ink-soft" /> {event.location}</p>}
-      {event.notes && <p className="whitespace-pre-wrap text-ink-soft">{event.notes}</p>}
+      {event.notes && <p className="whitespace-pre-wrap text-ink-soft"><FormattedText text={event.notes} /></p>}
       <p className="text-xs text-ink-soft">Condiviso da {event.ownerName}: solo chi l’ha creato può modificarlo.</p>
       {error && <p className="text-danger" role="alert">{error}</p>}
       <button className="btn-ghost text-danger" disabled={busy} onClick={onLeave}>Togli dalla mia agenda</button>

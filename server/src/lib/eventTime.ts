@@ -1,4 +1,5 @@
 import { APP_TZ, zonedParts, zonedToUtc } from './tz.js';
+import { stripInline } from './inlineFormat.js';
 
 /**
  * Eventi creati nell'app: ripetizioni, finestre di date, avvisi ed esportazione iCalendar.
@@ -244,7 +245,8 @@ export function buildIcs(events: IcsEvent[], name: string, now = new Date(), tz 
     }
     lines.push(`SUMMARY:${icsText(e.title)}`);
     if (e.location) lines.push(`LOCATION:${icsText(e.location)}`);
-    const desc = [e.notes, e.organizer ? `Evento di ${e.organizer}` : ''].filter(Boolean).join('\n\n');
+    // Il calendario dell'iPhone non conosce **, * e ~~: le note arrivano come testo semplice.
+    const desc = [stripInline(e.notes), e.organizer ? `Evento di ${e.organizer}` : ''].filter(Boolean).join('\n\n');
     if (desc) lines.push(`DESCRIPTION:${icsText(desc)}`);
     lines.push('END:VEVENT');
   }

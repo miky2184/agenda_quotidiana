@@ -438,6 +438,8 @@ kbd { font-family: var(--font-ui); font-size: 0.68rem; border: 1px solid var(--r
 @media (max-width: 640px) { .print-sheet { padding: 6mm; } }
 .print-status { min-height: 30vh; }
 .print-muted { color: var(--p-soft); font-style: italic; }
+/* Corsivo dentro un testo già corsivo (note dei link): torna tondo, come in tipografia. */
+.italic .fmt-em, .print-muted .fmt-em { font-style: normal; }
 .pd-display { font-family: "Playfair Display", Georgia, serif; color: var(--p-ink); }
 .pd-link { display: inline-block; margin-top: 1rem; color: var(--p-accent); text-decoration: underline; font-family: var(--font-ui); font-size: 0.85rem; }
 

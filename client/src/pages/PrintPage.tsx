@@ -10,6 +10,7 @@ import type { PageQuote, PMNode, Task } from '../lib/types';
 import { DocView } from '../components/DocView';
 import { photoUrl } from '../lib/media';
 import { BlockView } from '../components/BlockView';
+import { FormattedText } from '../components/InlineFormat';
 import { mergeDossier, prettyUrl, type DossierLink } from '../lib/links';
 
 interface PrintEvent {
@@ -429,7 +430,7 @@ export function PrintDossierPage() {
                             {e.links.map((l) => (
                               <p key={l.id} className="pd-link-row">
                                 🔗 {l.title || prettyUrl(l.url)} <span className="print-muted">— {l.url}</span>
-                                {l.note && <span className="print-muted"> · {l.note}</span>}
+                                {l.note && <span className="print-muted"> · <FormattedText text={l.note} /></span>}
                               </p>
                             ))}
                           </div>

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { BookmarkPlus, Check, ClipboardPaste, Copy, MoreHorizontal, RefreshCw, RotateCcw, Search, Share, Smartphone, StickyNote, Trash2 } from 'lucide-react';
 import { PageShell } from '../components/PageShell';
 import { Popover } from '../components/Popover';
+import { FormatBar, FormattedText, formatKeyDown } from '../components/InlineFormat';
 import { api, ApiError } from '../lib/api';
 import { useCachedApi } from '../lib/cache';
 import { useLiveEvents } from '../lib/live';
@@ -22,6 +23,7 @@ export function LinksPage() {
   const shared = findUrl(params.get('url'), params.get('text'), params.get('title'));
   const [draft, setDraft] = useState(shared ?? '');
   const [note, setNote] = useState('');
+  const noteRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -169,14 +171,19 @@ export function LinksPage() {
           </button>
         </div>
         {draft.trim() && (
-          <input
-            className="mt-2 ml-7 w-[calc(100%-1.75rem)] bg-transparent border-b border-dashed border-rule focus:border-accent outline-none text-xs py-1 placeholder:text-ink-soft/70"
-            placeholder="Una nota, se vuoi: con un #tag finisce nel Dossier e nella lista collegata"
-            value={note}
-            maxLength={2000}
-            onChange={(e) => setNote(e.target.value)}
-            aria-label="Nota"
-          />
+          <div className="mt-2 ml-7 flex items-center gap-1">
+            <input
+              ref={noteRef}
+              className="flex-1 min-w-0 bg-transparent border-b border-dashed border-rule focus:border-accent outline-none text-xs py-1 placeholder:text-ink-soft/70"
+              placeholder="Una nota, se vuoi: con un #tag finisce nel Dossier e nella lista collegata"
+              value={note}
+              maxLength={2000}
+              onChange={(e) => setNote(e.target.value)}
+              onKeyDown={(e) => formatKeyDown(e, setNote)}
+              aria-label="Nota"
+            />
+            <FormatBar target={noteRef} setValue={setNote} className="shrink-0" />
+          </div>
         )}
         {flash && <p className="mt-2 text-xs text-accent" role="status">{flash}</p>}
         {error && (
@@ -263,6 +270,7 @@ function LinkCard({ link, today, read, onToggleRead, onRemove, onReload, onNote 
 }) {
   const [imgOk, setImgOk] = useState(true);
   const [editing, setEditing] = useState(false);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const title = link.title || prettyUrl(link.url);
@@ -282,7 +290,9 @@ function LinkCard({ link, today, read, onToggleRead, onRemove, onReload, onNote 
           {!link.fetchedAt && <p className="mt-0.5 text-[11px] text-ink-soft italic">Leggo l’anteprima…</p>}
         </a>
         {editing ? (
+          <>
           <textarea
+            ref={noteRef}
             autoFocus
             defaultValue={link.note}
             maxLength={2000}
@@ -294,10 +304,13 @@ function LinkCard({ link, today, read, onToggleRead, onRemove, onReload, onNote 
               if (e.target.value.trim() !== link.note) void onNote(e.target.value);
             }}
             onKeyDown={(e) => {
+              if (formatKeyDown(e)) return;
               if (e.key === 'Escape') setEditing(false);
               if (e.key === 'Enter' && !e.shiftKey) e.currentTarget.blur();
             }}
           />
+          <FormatBar target={noteRef} className="-ml-1 -mt-0.5" />
+          </>
         ) : (
           link.note && (
             <p className="mt-1.5 text-xs font-body italic text-ink break-words cursor-text" onClick={() => setEditing(true)}>
@@ -370,8 +383,12 @@ function LinkCard({ link, today, read, onToggleRead, onRemove, onReload, onNote 
 
 const NOTE_TAG = /(^|[\s([{"'«“])#([\p{L}\p{N}_][\p{L}\p{N}_-]*)/gu;
 
-/** Nota del link: i #tag sono chip che aprono il fascicolo del tag nel Dossier. */
+/** Nota del link: grassetto, corsivo e barrato; i #tag sono chip che aprono il fascicolo del tag nel Dossier. */
 function NoteText({ note }: { note: string }) {
+  return <FormattedText text={note} renderText={(t, key) => <TagChips key={key} note={t} />} />;
+}
+
+function TagChips({ note }: { note: string }) {
   const parts: ReactNode[] = [];
   let last = 0;
   for (const m of note.matchAll(NOTE_TAG)) {

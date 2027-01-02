@@ -10,6 +10,7 @@ import { useTagPrefs } from '../lib/tagPrefs';
 import { printStore } from '../lib/printStore';
 import { parseISODate, weekdayName } from '../lib/dates';
 import { mergeDossier, prettyUrl, type DossierLink } from '../lib/links';
+import { FormattedText } from '../components/InlineFormat';
 
 interface IndexItem {
   name: string;
@@ -107,7 +108,7 @@ function LinkRow({ link }: { link: DossierLink }) {
         </a>
         <span className="block text-[11px] text-ink-soft break-words">
           {link.siteName || prettyUrl(link.url, 40).split('/')[0]}
-          {link.note && <> · <span className="italic">{link.note}</span></>}
+          {link.note && <> · <span className="italic"><FormattedText text={link.note} /></span></>}
         </span>
       </div>
     </div>
