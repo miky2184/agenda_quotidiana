@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
-import { Bell, Bold, Clock, Heading2, ImagePlus, Italic, List, ListChecks, MapPin, Mic, PencilLine, Redo2, Undo2 } from 'lucide-react';
+import { Bell, Clock, Heading2, ImagePlus, List, ListChecks, MapPin, Mic, PencilLine, Redo2, Undo2 } from 'lucide-react';
 import { openReminderForSelection } from './extensions/ReminderBadge';
 
 interface Props {
@@ -57,6 +57,7 @@ export function EditorToolbar({ editor, variant, simple = false }: Props) {
     selector: ({ editor: e }) => ({
       bold: e.isActive('bold'),
       italic: e.isActive('italic'),
+      strike: e.isActive('strike'),
       h2: e.isActive('heading', { level: 2 }),
       bullet: e.isActive('bulletList'),
       task: e.isActive('taskList'),
@@ -68,13 +69,13 @@ export function EditorToolbar({ editor, variant, simple = false }: Props) {
   const size = variant === 'keyboard' ? 20 : 17;
 
   return (
-    <div role="toolbar" aria-label="Formattazione" className="flex items-center gap-0.5">
-      <Btn label="Grassetto (⌘B)" active={s.bold} onPress={() => c().toggleBold().run()}><Bold size={size} /></Btn>
+    <div role="toolbar" aria-label="Formattazione" className="flex items-center gap-0.5 shrink-0">
+      {/* G / C / S: agiscono sul testo selezionato (anche a metà frase) o sul testo che si scrive dopo. */}
+      <Btn label="Grassetto (⌘B)" active={s.bold} onPress={() => c().toggleBold().run()}><Letter size={size} className="font-bold">G</Letter></Btn>
+      <Btn label="Corsivo (⌘I)" active={s.italic} onPress={() => c().toggleItalic().run()}><Letter size={size} className="italic">C</Letter></Btn>
+      <Btn label="Barrato (⌘⇧S)" active={s.strike} onPress={() => c().toggleStrike().run()}><Letter size={size} className="line-through">S</Letter></Btn>
       {variant === 'inline' && (
-        <>
-          <Btn label="Corsivo (⌘I)" active={s.italic} onPress={() => c().toggleItalic().run()}><Italic size={size} /></Btn>
-          <Btn label="Titoletto" active={s.h2} onPress={() => c().toggleHeading({ level: 2 }).run()}><Heading2 size={size} /></Btn>
-        </>
+        <Btn label="Titoletto" active={s.h2} onPress={() => c().toggleHeading({ level: 2 }).run()}><Heading2 size={size} /></Btn>
       )}
       <Btn label="Elenco puntato" active={s.bullet} onPress={() => c().toggleBulletList().run()}><List size={size} /></Btn>
       <Btn label="Checkbox" active={s.task} onPress={() => c().toggleTaskList().run()}><ListChecks size={size} /></Btn>
@@ -94,6 +95,15 @@ export function EditorToolbar({ editor, variant, simple = false }: Props) {
         </>
       )}
     </div>
+  );
+}
+
+/** Lettera della barra G/C/S, in serif come il foglio. */
+function Letter({ size, className, children }: { size: number; className: string; children: ReactNode }) {
+  return (
+    <span aria-hidden className={`font-body leading-none ${className}`} style={{ fontSize: size + 1 }}>
+      {children}
+    </span>
   );
 }
 
@@ -135,10 +145,13 @@ export function KeyboardToolbar({ editor }: { editor: Editor }) {
   const inset = useKeyboardInset();
   return (
     <div
-      className="fixed inset-x-0 z-50 border-t border-rule bg-paper/95 backdrop-blur px-2 py-1 flex justify-center"
+      className="fixed inset-x-0 z-50 border-t border-rule bg-paper/95 backdrop-blur px-2 py-1 overflow-x-auto overscroll-x-contain"
       style={{ bottom: inset, paddingBottom: inset ? 4 : 'max(4px, env(safe-area-inset-bottom))' }}
     >
-      <EditorToolbar editor={editor} variant="keyboard" />
+      {/* Su iPhone stretti la barra scorre in orizzontale invece di andare a capo. */}
+      <div className="w-max mx-auto">
+        <EditorToolbar editor={editor} variant="keyboard" />
+      </div>
     </div>
   );
 }
